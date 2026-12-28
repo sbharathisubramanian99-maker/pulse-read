@@ -17,9 +17,9 @@ version: it has not been checked on enough phones to be used for patient records
 | `js/check.js`, `model/words.txt` | Points out doubtful words and every drug name |
 | `js/capture.js`, `js/mic.js` | Microphone |
 | `js/engine.js`, `js/audio.js` | Runs the speech model in a worker; pause detection and sound features |
-| `js/terms.js` | Finds short op note terms such as PET CT by their sound. Holds no drug names on purpose |
+| `js/terms.js` | Finds op note terms and short forms such as PET CT or D lap by their sound and the words around them. Holds no drug names on purpose |
 | `sw.js` | Offline use and updates |
 
-Tests: `node test/commands.test.mjs` and `node test/note.test.mjs`.
+Tests: `node test/commands.test.mjs`, `node test/note.test.mjs` and `node test/terms.test.mjs`.
 
 The speech model is Google's MedASR and has its own terms and use restrictions: see `NOTICE` and `licences/`.

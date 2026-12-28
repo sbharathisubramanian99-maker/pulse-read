@@ -1,16 +1,20 @@
 // Points out what the doctor should look at: drug names, and words that are in neither the English nor the medical list.
-let known = null, drugs = null;
-export function load(text) { const [a, b] = text.split('\n'); known = new Set(a.split(' ')); drugs = new Set(b.split(' ')); return known; }
+import { SHORTS } from './terms.js';
+let common = null, known = null, drugs = null;
+export function load(text) { const [a, b, c] = text.split('\n').map(l => new Set(l.split(' '))); common = a; known = new Set([...a, ...b]); drugs = c; }
 const parts = w => w.toLowerCase().replace(/['’]s$/, '').split(/['’]/).filter(Boolean);
 export const isDrug = w => !!drugs && w.toLowerCase().split(/[^a-z]+/).some(p => drugs.has(p));
-export const isKnown = w => !known || parts(w).every(p => known.has(p) || drugs.has(p) || /^[ai]$/.test(p));
-// Returns each word to look at once: { word, at, drug }.
-export function doubts(text, mine = [], fine = []) {
+export const isKnown = w => !known || SHORTS.has(w) || parts(w).every(p => known.has(p) || drugs.has(p) || /^[ai]$/.test(p));
+// How strongly a word is protected from being replaced: 3 drug name, 2 short form or common in medical notes, 1 any other real word, 0 not a word.
+export const level = w => !known ? 2 : isDrug(w) ? 3 : SHORTS.has(w) || parts(w).every(p => common.has(p)) ? 2 : isKnown(w) ? 1 : 0;
+// Returns each word to look at once: { word, at, drug, guess }. guesses: what the app chose by sound, so the doctor should confirm it.
+export function doubts(text, mine = [], fine = [], guesses = []) {
   if (!known) return []; const own = new Set(mine.flatMap(t => t.toLowerCase().split(/[^a-z]+/))), seen = new Set(fine.map(w => w.toLowerCase())), out = [];
   for (const m of text.matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)) {
     const w = m[0], k = w.toLowerCase(), drug = isDrug(w); if (seen.has(k) || (!drug && (own.has(k) || isKnown(w)))) continue;
     if (!drug && w.length === 1 && (/^x$/i.test(w) || /\d\s?$/.test(text.slice(Math.max(0, m.index - 2), m.index)) || /^[A-Z]$/.test(w))) continue; // units such as 1 g, and initials
     seen.add(k); out.push({ word: w, at: m.index, drug });
   }
+  for (const g of new Set(guesses)) { const at = text.search(new RegExp(`(?<![A-Za-z])${g.replace(/[^A-Za-z0-9 ]/g, '\\$&')}(?![A-Za-z])`)); if (at >= 0 && !seen.has(g.toLowerCase())) { seen.add(g.toLowerCase()); out.push({ word: g, at, guess: true }); } }
   return out;
 }

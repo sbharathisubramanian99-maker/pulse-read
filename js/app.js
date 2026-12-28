@@ -1,6 +1,6 @@
 import { parse, append, polish } from './commands.js';
 import { HEADINGS, template, go, step, begin, section, title, write } from './note.js';
-import { load, doubts, isDrug, isKnown } from './check.js';
+import { load, doubts, isDrug, level } from './check.js';
 import { listen } from './capture.js';
 import * as db from './notes.js';
 
@@ -9,6 +9,7 @@ const LINES = [
   'The patient was placed in supine position, comma, under general anaesthesia, full stop.',
   'Parts painted and draped, full stop, new line, a ten millimetre umbilical port was inserted, full stop.',
   'PET CT done outside shows no residual disease, full stop. Sigmoid colon was healthy, full stop.',
+  'Presented with LUTS, comma, D lap done, comma, planned for CRS and HIPEC, full stop.',
   'Rectus sheath closed with one zero Vicryl, comma, skin closed with three zero Ethilon, full stop.',
   'Injection ceftriaxone one gram IV twice daily, comma, injection pantoprazole forty milligrams IV once daily, full stop.',
   'Mass measuring five by four centimetres in the right lobe of the liver, full stop.',
@@ -22,7 +23,8 @@ function fail(where, e) { const m = `${where}: ${e?.message || e}`; (facts.error
 addEventListener('error', e => fail('page', e.message)); addEventListener('unhandledrejection', e => fail('page', e.reason));
 
 // ---- the note: its text, where the next words go, undo and saving
-let cur, home = 0, mine = keep.get('mine', []), at = [0, 0], past = [], last = ['', [0, 0]], burst = false, timer = 0, fixes = keep.get('fixes', []);
+let cur, home = 0, mine = keep.get('mine', []), at = [0, 0], past = [], last = ['', [0, 0]], burst = false, timer = 0, fixes = keep.get('fixes', []), words = keep.get('words', []);
+const own = () => [...words, ...fixes.map(f => f.to)];
 const blank = () => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: '', made: Date.now(), changed: Date.now(), copied: false });
 const snap = () => { past.push(last); if (past.length > 100) past.shift(); };
 function set(text, a, quiet) {
@@ -30,10 +32,10 @@ function set(text, a, quiet) {
   const part = a / (text.length || 1); note.scrollTop = part > 0.95 ? note.scrollHeight : note.scrollHeight * part - note.clientHeight / 2; if (!quiet) changed(); buttons();
 }
 function buttons() { const empty = !note.value.trim(); $('heads').hidden = !empty; for (const id of ['fix', 'copy']) $(id).hidden = empty; $('share').hidden = empty || !navigator.share; $('undo').hidden = empty && !past.length; $('undo').disabled = !past.length; look(); }
-// Words to look at: ones that are not real words, and every drug name.
+// Words to look at: ones that are not real words, ones chosen by sound, and every drug name.
 function look() {
-  const L = doubts(note.value, [...mine, ...fixes.map(f => f.to)], cur?.fine), p = el('p'); $('look').hidden = !L.length;
-  p.append('Check:', ...L.map(d => el('button', d.word, { onclick: () => openFix(d.word, [d.at, d.at + d.word.length], true) }))); $('look').replaceChildren(p);
+  const L = doubts(note.value, [...mine, ...own()], cur?.fine, cur?.guess), p = el('p'); $('look').hidden = !L.length;
+  p.append('Check:', ...L.map(d => el('button', d.word, { onclick: () => openFix(d.word, [d.at, d.at + d.word.length], d) }))); $('look').replaceChildren(p);
 }
 fetch('model/words.txt').then(r => r.text()).then(t => { load(t); look(); }).catch(() => {});
 function changed() { cur.text = note.value; cur.changed = Date.now(); cur.copied = false; clearTimeout(timer); timer = setTimeout(save, 400); }
@@ -91,24 +93,29 @@ $('find').oninput = fill; $('notes-close').onclick = () => $('notes').close();
 $('back').onclick = async () => { if (dropped) await db.put(dropped); dropped = null; $('gone').hidden = true; fill(); };
 
 // ---- words it keeps mishearing
-function listFixes() { $('fixes').replaceChildren(...fixes.map(f => { const li = el('li'), d = el('button', 'Remove'); d.setAttribute('aria-label', 'Remove ' + f.from); d.onclick = () => { fixes = fixes.filter(x => x !== f); keep.set('fixes', fixes); listFixes(); }; li.append(el('p', `${f.from} → ${f.to}`), d); return li; })); }
+function listFixes() {
+  const row = (text, drop) => { const li = el('li'), d = el('button', 'Remove', { onclick: () => { drop(); teach(); listFixes(); } }); d.setAttribute('aria-label', 'Remove ' + text); li.append(el('p', text), d); return li; };
+  $('fixes').replaceChildren(...fixes.map(f => row(`${f.from} → ${f.to}`, () => { fixes = fixes.filter(x => x !== f); })), ...words.map(w => row(w, () => { words = words.filter(x => x !== w); })));
+}
+const teach = () => { keep.set('fixes', fixes); keep.set('words', words); worker?.postMessage({ type: 'words', words: own() }); }; // the engine listens for these as well
 let pick = [0, 0];
 function openFix(word, range, check) {
-  pick = range; $('wrong').value = word; $('right').value = ''; $('okay').hidden = !check; $('fixmsg').textContent = check ? (isDrug(word) ? 'This is a drug name. Is it what you said?' : 'This does not look like a real word.') : 'Tip: select the wrong word in your note first.';
+  pick = range; $('wrong').value = word; $('right').value = ''; $('okay').hidden = !check; $('fixmsg').textContent = check ? (check.guess ? 'The app was not sure here. Is it what you said?' : check.drug ? 'This is a drug name. Is it what you said?' : 'This does not look like a real word.') : 'Tip: select the wrong word in your note first. To teach a new word or short form, fill in only the second box.';
   listFixes(); $('fixer').showModal(); if (!check) $($('wrong').value ? 'right' : 'wrong').focus();
 }
 $('fix').onclick = () => { const v = note.value.slice(...at), w = v.trim(), a = at[0] + v.length - v.trimStart().length; openFix(w.slice(0, 60), [a, a + w.length]); };
 $('fixer-close').onclick = () => $('fixer').close();
-$('okay').onclick = () => { const w = $('wrong').value.trim(); if (isDrug(w)) cur.fine = [...(cur.fine || []), w]; else { mine = [...mine, w]; keep.set('mine', mine); } timer ||= 1; save(); $('fixer').close(); look(); };
+$('okay').onclick = () => { const w = $('wrong').value.trim(); if (isDrug(w) || cur.guess?.includes(w)) cur.fine = [...(cur.fine || []), w]; else { mine = [...mine, w]; keep.set('mine', mine); } timer ||= 1; save(); $('fixer').close(); look(); };
 $('fixform').onsubmit = e => {
-  e.preventDefault(); const from = $('wrong').value.trim(), to = $('right').value.trim(), v = note.value, say = t => ($('fixmsg').textContent = t); if (!from || !to) return say('Please fill in both boxes.');
-  // A real word or a drug name is changed only in this one place. Remembering it would silently change it in later notes.
-  const words = from.split(/\s+/), here = words.some(w => isDrug(w) || /^(left|right|no|not|\d.*)$/i.test(w)) || (words.length === 1 && isKnown(from)); let [a, b] = pick;
+  e.preventDefault(); const from = $('wrong').value.trim(), to = $('right').value.trim(), v = note.value, say = t => ($('fixmsg').textContent = t); if (!to) return say('Please write the right word in the second box.');
+  if (!from) { if (to.split(/\s+/).some(isDrug)) return say('Drug names are always checked by you, so the app does not learn them by sound.'); words = [...words.filter(w => w.toLowerCase() !== to.toLowerCase()), to]; teach(); look(); $('fixer').close(); return status(`Saved. The app will now listen for “${to}”.`); }
+  // A drug name, or a word that is common in medical notes, is changed only in this one place. Remembering it would silently change it in later notes.
+  const parts = from.split(/\s+/), here = parts.some(w => isDrug(w) || /^(left|right|no|not|\d.*)$/i.test(w)) || (parts.length === 1 && level(from) >= 2); let [a, b] = pick;
   if (here) {
     if (v.slice(a, b).toLowerCase() !== from.toLowerCase()) { a = v.toLowerCase().indexOf(from.toLowerCase()); b = a + from.length; if (a < 0 || v.toLowerCase().indexOf(from.toLowerCase(), b) >= 0) return say(`Select “${from}” in your note first, so that the right one is changed.`); }
-    snap(); set(v.slice(0, a) + to + v.slice(b), home <= a ? home : Math.max(a + to.length, home + to.length - from.length)); status(`Changed in this place only, because “${from}” is a real word.`);
+    snap(); set(v.slice(0, a) + to + v.slice(b), home <= a ? home : Math.max(a + to.length, home + to.length - from.length)); status(`Changed in this place only, because “${from}” is a common word.`);
   } else {
-    fixes = [...fixes.filter(f => f.from.toLowerCase() !== from.toLowerCase()), { from, to }]; keep.set('fixes', fixes);
+    fixes = [...fixes.filter(f => f.from.toLowerCase() !== from.toLowerCase()), { from, to }]; teach();
     const t = mend(v); if (t !== v) { snap(); set(t, mend(v.slice(0, home)).length); } look(); status(`Saved. “${from}” will now be written as “${to}”.`);
   }
   $('fixer').close();
@@ -125,6 +132,7 @@ const on = {
   text: m => {
     if (m.id) { asks[m.id]?.(m); delete asks[m.id]; return; }
     facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms; facts.waits.push(m.waitMs); if (!live || m.run !== live.run) return;
+    for (const [a, b] of m.guess || []) { if (live.line === null) cur.guess = [...new Set([...(cur.guess || []), b])]; (facts.guess ||= []).push(`${a} → ${b}`); }
     if (m.text) { live.voice = Math.max(live.voice ?? -99, m.voice); live.noise = Math.max(live.noise ?? -99, m.noise); } live.raw.push(m.text);
     if (live.line !== null) live.out.textContent = spoken(live.raw); else if (live.mode === 'pause') place(m.text);
   },
@@ -140,7 +148,7 @@ function boot(threads) {
   return new Promise((ok, no) => {
     worker?.terminate(); worker = new Worker(new URL('./engine.js', import.meta.url), { type: 'module' }); worker.onerror = e => no(new Error(e.message || 'the speech engine could not start'));
     worker.onmessage = ({ data: m }) => { if (m.type === 'ready') { facts.ready = m; ok(m); } else if (m.type === 'error' && m.where === 'init') no(new Error(m.message)); else on[m.type]?.(m); };
-    worker.postMessage({ type: 'init', threads });
+    worker.postMessage({ type: 'init', threads, words: own() });
   });
 }
 async function clip() { // the sample recording
@@ -191,7 +199,7 @@ LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'r
 function report() {
   const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 3', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
   if (r) L.push(`Model: ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB`);
-  if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', '));
+  if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
   f.result.forEach((x, i) => x && L.push(`Line ${i + 1}: ${x}`)); (f.errors || []).forEach(e => L.push('Error: ' + e)); $('facts').textContent = L.join('\n');
 }

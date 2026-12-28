@@ -2,10 +2,10 @@
 import * as ort from '../ort/ort.wasm.min.mjs';
 import { RATE, resample, features, trim, levels, Splitter } from './audio.js';
 import { compile, read } from './terms.js';
-import { load, isKnown } from './check.js';
+import { load, level } from './check.js';
 
 const BASE = new URL('../', import.meta.url), CACHE = 'speech-model-v1';
-let session, tokens, terms, split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
+let session, tokens, terms, own = [], split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
 
 // iPhones can refuse a very large shared memory reservation, so ask for less until one is accepted.
 const Mem = WebAssembly.Memory;
@@ -50,7 +50,7 @@ async function init(o) {
     fetched += await getPart(p, weights.subarray(at, at + p.size), store, (n, cached) => postMessage({ type: 'progress', done: from + n, total: info.size, cached }));
     at += p.size;
   }
-  tokens = info.tokens; terms = compile(tokens);
+  tokens = info.tokens; learn();
   const t1 = performance.now(); postMessage({ type: 'starting' });
   ort.env.wasm.wasmPaths = new URL('ort/', BASE).href;
   ort.env.wasm.numThreads = o.threads || (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1);
@@ -60,8 +60,11 @@ async function init(o) {
   postMessage({ type: 'ready', loadMs: t1 - t0, startMs: performance.now() - t1, fetched, threads: ort.env.wasm.numThreads, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
 }
 
+// The doctor's own words are listened for as well, but never drug names: those must not be swapped by sound.
+function learn() { if (tokens) terms = compile(tokens, own.filter(w => w.replace(/[^a-z0-9]/gi, '').length > 2 && !w.split(/[^A-Za-z]+/).some(p => level(p) === 3))); }
+
 async function transcribe(x) {
-  const f = features(x); if (!f.frames) return '';
+  const f = features(x); if (!f.frames) return { text: '', guess: [] };
   const r = await session.run({
     x: new ort.Tensor('float32', f.data, [1, f.frames, f.bands]),
     mask: new ort.Tensor('int64', new BigInt64Array(f.frames).fill(1n), [1, f.frames]),
@@ -71,12 +74,12 @@ async function transcribe(x) {
     let m = -Infinity, s = 0; for (let v = 0; v < V; v++) if (data[o + v] > m) m = data[o + v];
     for (let v = 0; v < V; v++) s += Math.exp(data[o + v] - m); s = Math.log(s) + m; for (let v = 0; v < V; v++) lp[o + v] = data[o + v] - s;
   }
-  r.logits.dispose?.(); r.logits_len.dispose?.(); return read(terms, lp, T, V, tokens, { real: isKnown });
+  r.logits.dispose?.(); r.logits_len.dispose?.(); return read(terms, lp, T, V, tokens, { level });
 }
 async function hear(x, from) {
-  const t = performance.now(), r = resample(x, from), y = trim(r), text = y ? await transcribe(y) : '', audioS = (y?.length || 0) / RATE, ms = performance.now() - t;
+  const t = performance.now(), r = resample(x, from), y = trim(r), { text, guess } = y ? await transcribe(y) : { text: '', guess: [] }, audioS = (y?.length || 0) / RATE, ms = performance.now() - t;
   if (audioS > 1) pace = pace ? pace * 0.7 + (0.3 * ms) / audioS : ms / audioS; // milliseconds for each second of speech
-  return { text, audioS, ms, ...levels(r) };
+  return { text, guess, audioS, ms, ...levels(r) };
 }
 function queue(x, from, id, ready) {
   const mine = run, ended = performance.now(); waiting++;
@@ -88,7 +91,7 @@ function queue(x, from, id, ready) {
 const done = s => { queue(s, rate, undefined, early?.mark === split.mark ? early.work : null); early = null; };
 
 self.onmessage = ({ data: m }) => {
-  if (m.type === 'init') { // speech that arrives before the model is ready waits its turn
+  if (m.type === 'init') { own = m.words || []; // speech that arrives before the model is ready waits its turn
     const p = init(m); p.catch(e => postMessage({ type: 'error', where: 'init', message: String(e?.message || e) })); chain = p.catch(() => {});
   }
   else if (m.type === 'start') { run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
@@ -99,5 +102,6 @@ self.onmessage = ({ data: m }) => {
     postMessage({ type: 'level', level: split.level, noisy: split.on && split.past.length > 60 && split.clear < 20 });
   }
   else if (m.type === 'stop') { const s = split?.end(); if (s) done(s); split = early = null; const r = run; chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }
+  else if (m.type === 'words') { own = m.words; learn(); }
   else if (m.type === 'clip') queue(m.data, m.rate, m.id);
 };
