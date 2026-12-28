@@ -1,6 +1,8 @@
 // Turns what the speech model wrote into op note text: spoken punctuation, layout and voice commands.
 // The model marks commands with braces, e.g. "{comma}" or "{colon}", which is how the punctuation
 // mark is told apart from the organ. Words without braces only count when they cannot be anything else.
+import { british } from './british.js';
+import { isKnown, isDrug } from './check.js';
 const C = {
   comma: ',', 'full stop': '.', fullstop: '.', 'question mark': '?', 'exclamation mark': '!', semicolon: ';', 'semi colon': ';',
   'colon sign': ':', 'colon mark': ':', 'colon symbol': ':', 'open bracket': '(', 'open brackets': '(', 'close bracket': ')', 'close brackets': ')', 'closed bracket': ')',
@@ -76,13 +78,14 @@ export function append(text, item) {
   return text;
 }
 
-const UK = { anesthesia: 'anaesthesia', anesthetist: 'anaesthetist', anesthetic: 'anaesthetic', hemostasis: 'haemostasis', hemorrhage: 'haemorrhage', hematoma: 'haematoma', hemoglobin: 'haemoglobin', edema: 'oedema', edematous: 'oedematous', cesarean: 'caesarean', esophagus: 'oesophagus', esophageal: 'oesophageal', tumor: 'tumour', anemia: 'anaemia', diarrhea: 'diarrhoea', appendectomy: 'appendicectomy', ischemia: 'ischaemia', ischemic: 'ischaemic', feces: 'faeces', fecal: 'faecal', liter: 'litre', centimeter: 'centimetre', millimeter: 'millimetre', color: 'colour', vickryl: 'Vicryl' };
+const UK = { vickryl: 'Vicryl' };
 const SUTURE = 'vicryl|prolene|ethilon|monocryl|mersilk|silk|pds|nylon|catgut|chromic';
 const NUMBER = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
+// Tidies a piece of text: joined words, ages, numbers before units, British spelling, sizes and sutures.
 export function polish(t) {
   t = t.replace(/\b(injection|tablet|syrup)(?=[a-z]{4})/gi, '$1 ').replace(/\b(\d{1,2})o(st|nd|rd|th)\b/g, '$1$2').replace(/\b(\d{1,3})[ -]?y(?:ea?|a)rs?[ -]old\b/gi, '$1 year old')
     .replace(new RegExp(`\\b(${NUMBER.join('|')})(?= (?:hours?|days?|weeks?|months?|years?|minutes?|cycles?|fractions?|units?|cm|mm|ml|litres?|liters?|mg|g|kg)\\b)`, 'gi'), w => NUMBER.indexOf(w.toLowerCase()) + 1);
-  return t.replace(/[A-Za-z]+/g, w => { const u = UK[w.toLowerCase()]; return !u ? w : w[0] === w[0].toUpperCase() ? u[0].toUpperCase() + u.slice(1) : u; })
+  return t.replace(/[A-Za-z]+/g, w => { const u = UK[w.toLowerCase()]; return !u ? (isDrug(w) ? w : british(w, isKnown)) : w[0] === w[0].toUpperCase() ? u[0].toUpperCase() + u.slice(1) : u; })
     .replace(/(\d)\s*x\s*(?=\d)/g, '$1 × ').replace(new RegExp(`\\b([1-9])[ -]?0 (?=(?:${SUTURE})\\b)`, 'gi'), '$1-0 ');
 }
 export const say = (raw, text = '', headings) => parse(raw, headings).reduce((a, x) => append(a, x.t ? { t: polish(x.t) } : x), text);

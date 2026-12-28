@@ -55,7 +55,7 @@ const AROUND = [
 const MONTH = { January: ['januy', 'januery'], February: ['febry', 'febri', 'febuary', 'febrary'], March: ['mach', 'mch', 'marsh', 'ma', 'mac', 'mar', 'much'], April: ['apil'], May: ['me'], June: [], July: [], August: ['agas', 'ogas', 'agust', 'ogust'], September: ['septemba', 'setember', 'septembr'], October: ['octoba', 'octobr'], November: ['novemba', 'novembr'], December: ['desember', 'desemba', 'dissember', 'dissemba', 'disember', 'dsemba', 'dsember', 'thissember', 'thissemba', 'this ember', 'this sember', 'the sember', 'decemba'] };
 export const SPOKEN = ['comma', 'full stop', 'new line', 'next line', 'new paragraph', 'next point', 'next section', 'delete that', 'open bracket', 'close bracket', 'question mark'];
 
-const US = [[/anaesth/g, 'anesth'], [/haem/g, 'hem'], [/oedema/g, 'edema'], [/caecum/g, 'cecum'], [/oophor/g, 'oophor'], [/appendicectomy/g, 'appendectomy']];
+const US = [[/anaesth/g, 'anesth'], [/haem/g, 'hem'], [/oedema/g, 'edema'], [/-?oesoph/g, 'esoph'], [/oestrog/g, 'estrog'], [/caec/g, 'cec'], [/caesar/g, 'cesar'], [/faec/g, 'fec'], [/paediat/g, 'pediat'], [/gynaec/g, 'gynec'], [/orthopaed/g, 'orthoped'], [/aemi(?=as?(?![a-z])|cs?(?![a-z]))/g, 'emi'], [/rrhoe/g, 'rrhe'], [/pnoe/g, 'pne'], [/aetiol/g, 'etiol'], [/tumour/g, 'tumor'], [/colour/g, 'color'], [/appendicectom/g, 'appendectom']];
 const forms = t => { const s = new Set([t]), u = US.reduce((a, [x, y]) => a.replace(x, y), t); s.add(u); for (const x of [...s]) { if (/[ -]/.test(x) && /[A-Z]{2}/.test(x)) { s.add(x.replace(/ /g, '-')); s.add(x.replace(/[ -]/g, '')); s.add(x.replace(/ (?=[A-Z]{2})/, '/')); } if (x.includes('-')) s.add(x.replace(/-/g, ' ')); } return [...s]; };
 
 // Prepares every way the model could spell a term from its word pieces.
