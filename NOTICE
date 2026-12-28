@@ -1,0 +1,10 @@
+HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms
+
+The files in model/ are Google's MedASR speech model. They were converted to ONNX and reduced to
+8 bits by the sherpa-onnx project (csukuangfj/sherpa-onnx-medasr-ctc-en-int8-2025-12-25). This project
+modified the files: the weights were moved out of the ONNX file and split into parts for download.
+The values of the weights were not changed.
+Anyone who uses or shares these files must follow the use restrictions in section 3.2 of those
+terms. Copies are in licences/HAI-DEF-TERMS.md and licences/HAI-DEF-PROHIBITED-USE.md.
+
+ort/ is ONNX Runtime Web by Microsoft, MIT licence (licences/onnxruntime-LICENSE.txt).

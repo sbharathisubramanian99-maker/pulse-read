@@ -1,0 +1,85 @@
+// Turns what the speech model wrote into op note text: spoken punctuation, layout and voice commands.
+// The model marks commands with braces, e.g. "{comma}" or "{colon}", which is how the punctuation
+// mark is told apart from the organ. Words without braces only count when they cannot be anything else.
+const C = {
+  comma: ',', 'full stop': '.', fullstop: '.', 'question mark': '?', 'exclamation mark': '!', semicolon: ';', 'semi colon': ';',
+  'colon sign': ':', 'colon mark': ':', 'colon symbol': ':', 'open bracket': '(', 'open brackets': '(', 'close bracket': ')', 'close brackets': ')', 'closed bracket': ')',
+  hyphen: '-', dash: '–', slash: '/', 'forward slash': '/', 'percent sign': '%', 'plus sign': '+', 'equal sign': '=',
+  'new line': 'line', newline: 'line', 'next line': 'line', 'new paragraph': 'para', 'next paragraph': 'para', 'next point': 'point', 'new point': 'point',
+  'next section': 'next', 'next heading': 'next', 'previous section': 'prev', 'previous heading': 'prev', 'undo that': 'undo', 'delete that': 'undo', 'stop dictation': 'stop', 'start dictation': 'stop',
+};
+const BRACED = { ...C, period: '.', colon: ':', coma: ',', paragraph: 'para', 'open paren': '(', 'close paren': ')', 'open parenthesis': '(', 'close parenthesis': ')', undo: 'undo' };
+const byLength = o => Object.keys(o).sort((a, b) => b.length - a.length).join('|').replace(/ /g, '[ -]?');
+const TAIL = new RegExp(`(${byLength(BRACED)})\\s*\\}+`, 'gi'), BARE = new RegExp(`\\b(${byLength(C)})\\b`, 'gi');
+const norm = s => s.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/ +/g, ' ').trim();
+
+function near(a, b) { // true when a and b differ by at most one letter
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+}
+function command(inner) {
+  const s = norm(inner); if (!s) return null;
+  if (BRACED[s]) return BRACED[s];
+  for (const k of Object.keys(BRACED)) if (k.length > 4 && (s.endsWith(k) || s.replace(/ /g, '') === k.replace(/ /g, '') || near(s, k))) return BRACED[k];
+  return null;
+}
+
+export function parse(raw, headings = []) {
+  const found = [], hold = c => `\u0001${found.push(c) - 1}\u0002`;
+  let s = raw.replace(/[\s.]*\[?(?:E?cho|ch)\]?\s*$/, m => (/[[\]]|^E/.test(m.trim()) ? ' ' : m)) // the model's label for silence
+    .replace(/^\s*(?![A-Z]{4})[A-Za-z]{0,5}\][\s.,]*/, '').replace(/\}([a-z]{1,2})(?=\s|$)/g, '}').replace(/(^|\s)\w\]\s*/g, '$1')
+    .replace(/\[?\b([A-Z][A-Z /-]{3,})\]/g, (_, h) => h[0] + h.slice(1).toLowerCase())
+    .replace(/\{\s*([^{}\s]+)\s*\}\s*([^{}\s]+)\s*\}/g, '{$1 $2}')
+    .replace(/\{([^{}]*)\}/g, (_, t) => { const c = command(t); return c ? hold(c) : t; })
+    .replace(TAIL, (_, t) => ` ${hold(BRACED[norm(t)] || command(t))}`)
+    .replace(/(\u0001\d+\u0002)\s*\{?\s*sign\b\s*\}?/gi, '$1').replace(/[{}[\]]/g, ' ');
+  s = s.replace(BARE, m => { const c = C[norm(m)] || command(m); return c ? hold(c) : m; });
+  if (headings.length) {
+    const names = headings.map(norm).sort((a, b) => b.length - a.length).map(h => h.replace(/ /g, '[ -]?') + '?');
+    s = s.replace(new RegExp(`\\bgo to (?:the )?(${names.join('|')})\\b(?: section| heading)?`, 'gi'), (_, h) => {
+      const k = norm(h).replace(/ /g, ''), hit = headings.find(x => { const n = norm(x).replace(/ /g, ''); return n === k || n === k + 's' || n.slice(0, -1) === k; });
+      return hit ? hold('go:' + hit) : _;
+    });
+  }
+  const out = [];
+  s.split(/(\u0001\d+\u0002)/).forEach(p => {
+    const m = /^\u0001(\d+)\u0002$/.exec(p);
+    if (m) out.push({ c: found[+m[1]] }); else if ((p = p.replace(/\s+/g, ' ').trim())) out.push({ t: p });
+  });
+  // The model adds its own marks next to a spoken one, and a full stop at every pause. Keep only what was said.
+  out.forEach((x, i) => {
+    if (!x.t) return;
+    if (i) x.t = x.t.replace(/^[\s.,;:]+/, '');
+    if (i === out.length - 1) x.t = x.t.replace(/[\s.]+$/, ''); else if (out[i + 1].c) x.t = x.t.replace(/[\s.,;:]+$/, '');
+  });
+  return out.filter(x => x.c || x.t);
+}
+
+const KEEP = new Set('Foley Kocher Calot Babcock Allis Bakri Pfannenstiel Lanz McBurney Trendelenburg Lloyd Veress Hasson Ryle Penrose Jackson Vicryl Prolene Ethilon Monocryl Mersilk Betadine Surgicel Cobb Richter Hartmann Whipple Meckel Morrison Douglas Doppler Hb I'.split(' '));
+// Adds one spoken piece to the text already there, with the right spacing and capitals.
+export function append(text, item) {
+  if (item.t) {
+    let t = item.t; const fresh = !text.trim() || /[.?!]\s*$|\n\s*(\d+\. )?$/.test(text), first = /^[A-Za-z']+/.exec(t)?.[0] || '';
+    if (fresh) t = t[0].toUpperCase() + t.slice(1);
+    else if (/^[A-Z][a-z']+$/.test(first) && !KEEP.has(first.replace(/'s$/, ''))) t = t[0].toLowerCase() + t.slice(1);
+    return text + (!text || /[\s(/-]$/.test(text) ? '' : ' ') + t;
+  }
+  const c = item.c, bare = text.replace(/[ \t]+$/, '');
+  if (c === 'line') return bare + '\n';
+  if (c === 'para') return bare + '\n\n';
+  if (c === 'point') { const last = [...bare.matchAll(/^(\d+)\. /gm)].pop(), n = last ? +last[1] + 1 : 1; return (bare ? bare.replace(/\n+$/, '') + '\n' : '') + n + '. '; }
+  if (c === '(') return bare + (bare && !/[\n(]$/.test(bare) ? ' (' : '(');
+  if (c === '–' || c === '+' || c === '=') return bare + ' ' + c;
+  if (/^[,.?!;:)%/-]$/.test(c)) return (/[,.;:]$/.test(bare) && /[,.;:?!]/.test(c) ? bare.slice(0, -1) : bare) + c;
+  return text;
+}
+
+const UK = { anesthesia: 'anaesthesia', anesthetist: 'anaesthetist', anesthetic: 'anaesthetic', hemostasis: 'haemostasis', hemorrhage: 'haemorrhage', hematoma: 'haematoma', hemoglobin: 'haemoglobin', edema: 'oedema', edematous: 'oedematous', cesarean: 'caesarean', esophagus: 'oesophagus', esophageal: 'oesophageal', tumor: 'tumour', anemia: 'anaemia', diarrhea: 'diarrhoea', appendectomy: 'appendicectomy', ischemia: 'ischaemia', ischemic: 'ischaemic', feces: 'faeces', fecal: 'faecal', liter: 'litre', centimeter: 'centimetre', millimeter: 'millimetre', color: 'colour', vickryl: 'Vicryl' };
+const SUTURE = 'vicryl|prolene|ethilon|monocryl|mersilk|silk|pds|nylon|catgut|chromic';
+export function polish(t) {
+  return t.replace(/[A-Za-z]+/g, w => { const u = UK[w.toLowerCase()]; return !u ? w : w[0] === w[0].toUpperCase() ? u[0].toUpperCase() + u.slice(1) : u; })
+    .replace(/(\d)\s*x\s*(?=\d)/g, '$1 × ').replace(new RegExp(`\\b([1-9])[ -]?0 (?=(?:${SUTURE})\\b)`, 'gi'), '$1-0 ');
+}
+export const say = (raw, text = '', headings) => parse(raw, headings).reduce((a, x) => append(a, x.t ? { t: polish(x.t) } : x), text);
