@@ -64,9 +64,11 @@ function place(raw) {
   }
 }
 // While speaking: the note before the pieces that can still change, those pieces, and the note as the app left it.
-const here = () => [note.value, ...at].join('\u0000'), state = () => ({ text: note.value, at, home, past: [...past], last, guess: cur.guess });
-function back(s) { note.value = s.text; ({ at, home, last } = s); past = [...s.past]; cur.guess = s.guess; }
-function put(s) { for (const [, b] of s.guess || []) cur.guess = [...new Set([...(cur.guess || []), b])]; place(s.text); }
+const here = () => [note.value, ...at].join('\u0000'), state = () => ({ text: note.value, at, home, past: [...past], last, guess: cur.guess, heard: cur.heard });
+function back(s) { note.value = s.text; ({ at, home, last } = s); past = [...s.past]; cur.guess = s.guess; cur.heard = s.heard; }
+function put(s) { for (const [a, b] of s.guess || []) { cur.guess = [...new Set([...(cur.guess || []), b])]; if (a && a !== b) cur.heard = { ...cur.heard, [b]: a }; } place(s.text); }
+// What the app heard where it wrote this word.
+const heardAs = word => { const w = word.toLowerCase(); return Object.entries(cur.heard || {}).find(([b]) => b.toLowerCase().split(/[^a-z0-9]+/).join(' ').match(new RegExp(`(^| )${esc(w)}($| )`)))?.[1]; };
 function add(s) { if (live.mark !== here()) { live.base = state(); live.seq = [s]; } else live.seq.push(s); put(s); live.mark = here(); } // after typing or moving the cursor, earlier pieces stay as they are
 // A whole sentence was read again: write it in place of its pieces.
 function better(m) {
@@ -158,7 +160,7 @@ function listFixes() {
 const hears = () => ({ words: own(), more: headings().map(h => 'go to ' + h) }), teach = () => { keep.set('fixes', fixes); keep.set('words', words); worker?.postMessage({ type: 'words', ...hears() }); };
 let pick = [0, 0];
 function openFix(word, range, check) {
-  pick = range; $('wrong').value = word; $('right').value = ''; $('okay').hidden = !check; $('fixmsg').textContent = check ? (check.guess ? 'The app was not sure here. Is it what you said?' : check.drug ? 'This is a drug name. Is it what you said?' : 'This does not look like a real word.') : 'Tip: select the wrong word in your note first.';
+  const was = check && heardAs(word); pick = range; $('wrong').value = word; $('right').value = ''; $('okay').hidden = !check; $('fixmsg').textContent = check ? (was ? `The app heard “${was}” and wrote “${word}”. Is it what you said?` : check.guess ? 'The app was not sure here. Is it what you said?' : check.drug ? 'This is a drug name. Is it what you said?' : 'This does not look like a real word.') : 'Tip: select the wrong word in your note first.';
   listFixes(); $('maybe').hidden = true; if (word && ready) worker.postMessage({ type: 'ideas', word }); $('fixer').showModal(); if (!check) $($('wrong').value ? 'right' : 'wrong').focus();
 }
 $('fix').onclick = () => { const v = note.value.slice(...at), w = v.trim(), a = at[0] + v.length - v.trimStart().length; openFix(w.slice(0, 60), [a, a + w.length]); };
@@ -183,7 +185,7 @@ $('fixform').onsubmit = e => {
 const terms = t => t.split(/[\n,;]+/).map(w => w.replace(/\s+/g, ' ').replace(/^[\s•*-]+|[\s.]+$/g, '')).filter(w => /[\p{L}\d].*[\p{L}\d]/u.test(w));
 function feed(list) {
   const was = words.length; words = unique(list).slice(0, 500); teach(); look(); $('w-list').value = words.join('\n'); const drugs = words.filter(isDrug), n = words.length;
-  return `Saved. ${n ? `The app now listens for your ${n} word${n > 1 ? 's' : ''}.` : was ? 'Your list is empty now.' : ''}${drugs.length ? ` For safety it never writes a drug name by itself. It suggests ${drugs[0]} when you tap a doubtful word.` : ''}`;
+  return `Saved. ${n ? `The app now listens for your ${n} word${n > 1 ? 's' : ''}.` : was ? 'Your list is empty now.' : ''}${drugs.length ? ` For safety it does not listen for the drug names in your list. It suggests ${drugs[0]} when you tap a doubtful word.` : ''}`;
 }
 $('w-list').value = words.join('\n'); $('w-form').onsubmit = e => { e.preventDefault(); $('w-msg').textContent = feed(terms($('w-list').value)); };
 
@@ -245,6 +247,7 @@ const on = {
     live = null; idle(); report(); const heard = s.raw.some(Boolean);
     status(heard ? 'Done. Please read it.' : 'I did not hear any words.', !heard || s.voice < -46 || s.voice - s.noise < 20 ? HOLD : ''); renew();
   },
+  guide: m => { facts.guide = m.state; report(); },
   error: m => { fail(m.where, m.message); },
 };
 // The first model is the best one. A phone that already has the earlier one keeps using it until the better one is downloaded.
@@ -311,8 +314,8 @@ for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value 
 // ---- phone check
 LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 8', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
-  if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier'}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB`);
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 9', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier'}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
   if (f.again) L.push(`Read again: ${f.again.n} sentences, ${(f.again.ms / f.again.n / 1000).toFixed(1)} s each`); if (f.ends) L.push(`Wait after Stop: ${f.ends.join(', ')} s`);

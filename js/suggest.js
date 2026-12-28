@@ -15,6 +15,11 @@ export function distance(a, b, stop = 99) {
   }
   return p[b.length];
 }
+// Does this drug name sound like what was heard, and no other drug name just as much? Then it may be written, and the doctor confirms it.
+export function clearly(heard, name, drugs, most = 0.35) {
+  const h = sound(heard), k = sound(name), far = q => distance(h, q) / Math.max(h.length, q.length, 1), d = far(k); if (h.length < 3 || d > most) return false;
+  return !drugs.some(({ key: q }) => q !== k && Math.abs(q.length - h.length) < 6 && far(q) < d);
+}
 // list: [{ word, key, plus }]. plus puts words that are used more often first. Returns the closest words, best first.
 export const prepare = (words, plus = 0) => words.map(word => ({ word, key: sound(word), plus }));
 export function closest(word, list, count = 4) {

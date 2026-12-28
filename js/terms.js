@@ -37,6 +37,8 @@ const LAP = "(?:the|d|de|dee)[ -]?la[bp]|delab|dlab|dilap";
 const AROUND = [
   [/\b(history of|present(?:ed|s|ing) with|compla(?:ints?|ins|ined|ining) of) (?:lots|lats|laps|lads|las|la|last|lutes|loots|lust|lutz|let'?s|lux)(?= (?:since|for|and|with|due|from|on)\b|[ ]*[.,{]|$)/gi, '$1 LUTS', 'LUTS'],
   [/\b(had|has|having|with|no|severe|moderate|mild) (?:lots|lats|las|la|lets|lutes|loots|lutz)(?= (?:since|for|due)\b|[ ]*[.,{]|$)/gi, '$1 LUTS', 'LUTS'],
+  [/\b(had|has|having|with) last(?= (?:since|for)\b)/gi, '$1 LUTS', 'LUTS'],
+  [/\b(left|right|bilateral) [BT]K on(?= (?:last|in|done|under)\b)/gi, '$1 TKR', 'TKR'],
   [/\bZRS\b/g, 'CRS', 'CRS'],
   [/\bCRSN (?=h[iy]p(?!erth)|h[aeiy]{1,2}p[aei](?:ck?|k|x|q)s?\b|ip[aei]c)/gi, 'CRS and ', 'CRS'],
   [/\b(CRS(?: and| with| plus)?) (?:h[iy]p(?!erth)|ip[aei]c)[a-z]*/gi, '$1 HIPEC', 'HIPEC'],
@@ -45,7 +47,7 @@ const AROUND = [
   [new RegExp(`(^|[.,}] *|\\band )(?:${LAP})(?= (?:show(?:s|ed|ing)|revealed)\\b[^.{]*(?:nodul|perito|ascit|deposit|metast|\\bmets|oment|adhes|disease|free fluid))`, 'gi'), '$1D lap', 'D lap'],
   [/(?<!\b(?:tablets?|tab|injection|inj|capsules?|cap)[.,]? )\bh[aeiy]{1,2}p[aei](?:ck?|k|x|q)s?\b(?! ?ct| \d)/gi, 'HIPEC', 'HIPEC'],
   [/\bPCD\b(?=[^.{]*\b(?:show(?:s|ed|ing)?|uptake|avid|metabolic|SUV|scan)\b)/g, 'PET CT', 'PET CT'],
-  [/(?<=\b(?:CT|MRI|scan|biopsy|scopy|endoscopy|echo|FNAC|USG|surgery|lap|MRCP|ERCP|X-ray|procedure|chemotherapy|HPE|IHC)[.,]? )then (?=outside\b)/gi, 'done '],
+  [/(?<=\b(?:CT|C?E?CT|NCCT|HRCT|MRI|scan|biopsy|scopy|endoscopy|UGIE|colonoscopy|echo|FNAC|USG|TRUS|RGU|MCU|IVP|HSG|surgery|lap|MRCP|ERCP|X-ray|procedure|chemotherapy|HPE|IHC)[.,]? )(?:then|the|than) (?=outside\b)/gi, 'done '],
   [/\band BM(?= (?:for|from|since|till|until|overnight|status)\b)/g, 'NBM', 'NBM'],
   [/\bthen(?= *\{ *full ?stop *\})/gi, 'done'],
 ];
@@ -89,11 +91,11 @@ const KEEP = /^(left|right|bilateral|no|not|nil|without|.*\d.*)$/i; // words tha
 
 // lp: log probabilities, T frames of V pieces. Pieces 0 to 3 are silent. Returns the words as the model
 // wrote them, and every place where a term fits: hits with a cost of 0 fit exactly.
-export function find(list, lp, T, V, tokens, limit = 14) {
+export function find(list, lp, T, V, tokens, limit = 14, path = null) {
   const best = new Float64Array(T), quiet = new Float64Array(T), words = []; let prev = -1;
   for (let t = 0; t < T; t++) {
     const o = t * V; let b = 0; for (let v = 1; v < V; v++) if (lp[o + v] > lp[o + b]) b = v;
-    best[t] = lp[o + b]; quiet[t] = Math.max(lp[o], lp[o + 1], lp[o + 2], lp[o + 3]) - best[t];
+    best[t] = lp[o + b]; quiet[t] = Math.max(lp[o], lp[o + 1], lp[o + 2], lp[o + 3]) - best[t]; if (path) b = path[t];
     if (b !== prev && b > 3) { if (tokens[b][0] === '▁' || !words.length || (/^[a-z]/i.test(tokens[b]) && /^(19|20)\d\d$/.test(words[words.length - 1].s))) words.push({ s: tokens[b].replace(/▁/g, ''), a: t, z: t }); else { const w = words[words.length - 1]; w.s += tokens[b]; w.z = t; } } else if (b === prev && b > 3) words[words.length - 1].z = t;
     prev = b;
   }
@@ -165,9 +167,11 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
   return out.filter(Boolean).join(' ').replace(/\b(\d{1,2}(?:st|nd|rd|th)?)[.,] (?=(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)/g, '$1 ').trim() || words.map(w => w.s).join(' ').trim();
 }
 // Returns the text, and what was decided by sound or by the words around it: [what the model wrote, what the app wrote].
-export function read(list, lp, T, V, tokens, { log = [], seen, ...o } = {}) {
-  const f = find(list, lp, T, V, tokens); seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain);
-  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{' && !((isMonth(h.write) || h.term.day) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess] };
+// path: the piece of each frame as the language guide reads it, check: places where it disagreed about a number or a name.
+export function read(list, lp, T, V, tokens, { log = [], seen, path, check = [], ...o } = {}) {
+  const f = find(list, lp, T, V, tokens, 14, path);
+  seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain);
+  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{' && !((isMonth(h.write) || h.term.day) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess, ...check] };
 }
 export function around(text) {
   const guess = []; for (const [say, write, short] of AROUND) text = text.replace(say, (...m) => { const now = write.replace('$1', m[1] ?? ''); if (short && flat(now) !== flat(m[0])) guess.push([m[0].trim(), short]); return now; });

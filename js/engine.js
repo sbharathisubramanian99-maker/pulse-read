@@ -1,12 +1,13 @@
 // The speech engine. Runs in its own worker so that the screen stays smooth.
 import * as ort from '../ort/ort.wasm.min.mjs';
 import { RATE, resample, features, trim, levels, join, Splitter } from './audio.js';
-import { compile, read, find, flat, TERMS, SHORT } from './terms.js';
+import { compile, read, find, flat, TERMS, SHORT, SHORTS } from './terms.js';
+import { loadGuide, guided, guarded, plainPath } from './guide.js';
 import { load, level } from './check.js';
-import { prepare, closest } from './suggest.js';
+import { prepare, closest, clearly } from './suggest.js';
 
 const BASE = new URL('../', import.meta.url), CACHE = 'speech-model-v1';
-let session, tokens, terms, lists, pool, own = [], more = [], split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
+let session, tokens, terms, guide = null, lists, pool, drugs, own = [], more = [], split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
 
 // iPhones can refuse a very large shared memory reservation, so ask for less until one is accepted.
 const Mem = WebAssembly.Memory;
@@ -49,8 +50,16 @@ async function getAll(name) {
   postMessage({ type: 'saved' });
 }
 
+// The language guide is a small file. A phone that has it uses it from the start, another one fetches it once.
+async function getGuide(p, store) {
+  try {
+    const url = new URL('model/' + p.name, BASE).href, data = new Uint8Array(p.size); await getPart(p, data, store, () => {}); guide = loadGuide(data.buffer); postMessage({ type: 'guide', state: 'on' });
+    for (const k of (await store?.keys()) || []) if (/\/guide-[^/]*$/.test(k.url) && k.url !== url) await store.delete(k);
+  } catch (e) { postMessage({ type: 'guide', state: 'missing, ' + (e?.message || e) }); } // the app works without it
+}
+
 async function init(o) {
-  const t0 = performance.now(), info = JSON.parse(await small('model/' + (o.model || 'model.json'))); lists = load(await small('model/words.txt'));
+  const t0 = performance.now(), info = JSON.parse(await small('model/' + (o.model || 'model.json'))); lists = load(await small('model/words.txt')); drugs = prepare(lists.drugs);
   const store = await caches.open(CACHE).catch(() => null), graph = new Uint8Array(info.graph.size);
   let weights = new Uint8Array(info.size), at = 0, fetched = await getPart(info.graph, graph, store, () => {});
   for (const p of info.parts) {
@@ -59,6 +68,7 @@ async function init(o) {
     at += p.size;
   }
   tokens = info.tokens; learn();
+  const soon = info.guide && (fetched || (await store?.match(new URL('model/' + info.guide.name, BASE).href))); if (soon) await getGuide(info.guide, store);
   const t1 = performance.now(); postMessage({ type: 'starting' });
   ort.env.wasm.wasmPaths = new URL('ort/', BASE).href;
   ort.env.wasm.numThreads = o.threads || (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1);
@@ -66,11 +76,13 @@ async function init(o) {
   weights = null;
   await transcribe(new Float32Array(RATE)); // warm up
   postMessage({ type: 'ready', loadMs: t1 - t0, startMs: performance.now() - t1, fetched, threads: ort.env.wasm.numThreads, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
+  if (info.guide && !soon) getGuide(info.guide, store);
 }
 
 // The doctor's own words are listened for as well, but never drug names: those must not be swapped by sound.
 function learn() { if (tokens) terms = compile(tokens, [...own, ...more].filter(w => w.replace(/[^a-z0-9]/gi, '').length > 2 && !w.split(/[^A-Za-z]+/).some(p => level(p) === 3))); }
 
+const isShort = w => w.length > 2 && SHORTS.has(w), isSure = (heard, name) => clearly(heard, name, drugs);
 async function transcribe(x) {
   const f = features(x); if (!f.frames) return { text: '', guess: [] };
   const r = await session.run({
@@ -82,7 +94,9 @@ async function transcribe(x) {
     let m = -Infinity, s = 0; for (let v = 0; v < V; v++) if (data[o + v] > m) m = data[o + v];
     for (let v = 0; v < V; v++) s += Math.exp(data[o + v] - m); s = Math.log(s) + m; for (let v = 0; v < V; v++) lp[o + v] = data[o + v] - s;
   }
-  r.logits.dispose?.(); r.logits_len.dispose?.(); return read(terms, lp, T, V, tokens, { level, seen: words => remember(words, lp, T) });
+  r.logits.dispose?.(); r.logits_len.dispose?.();
+  const g = guide ? guarded(plainPath(lp, T, V), guided(guide, lp, T, V, { weight: 0.4, bonus: 1 }), tokens, level, isShort, isSure) : {};
+  return read(terms, lp, T, V, tokens, { level, ...g, seen: words => remember(words, lp, T) });
 }
 // The scores of the last few minutes are kept in a compact form, so that a doubtful word can be compared with similar words by its sound.
 let heard = [], kept = 0;

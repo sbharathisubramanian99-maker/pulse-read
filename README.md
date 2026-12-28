@@ -16,7 +16,8 @@ version: it has not been checked on enough phones to be used for patient records
 | `js/note.js`, `js/notes.js`, `js/lock.js` | Templates, their headings and moving between them; saving on the phone; the PIN lock |
 | `js/commands.js` | Spoken punctuation, layout and voice commands |
 | `js/check.js`, `model/words.txt` | Points out doubtful words and every drug name |
-| `js/suggest.js` | Suggests words that sound like a doubtful one. The doctor chooses; a drug name is never written by itself |
+| `js/guide.js`, `model/guide-1.bin` | The language guide: weighs the sounds with what is usually written in medical notes. It never changes a number, a unit, left or right, no or not, or a drug name that was heard. Where it adds one of these for unclear sounds, the place is shown under Check |
+| `js/suggest.js` | Suggests words that sound like a doubtful one. The doctor chooses. An unclear drug name is written only when no other drug name sounds as close, and is always shown under Check |
 | `js/capture.js`, `js/mic.js` | Microphone |
 | `js/engine.js`, `js/audio.js` | Runs the speech model in a worker; pause detection and sound features. Reads each finished sentence once more as a whole |
 | `js/terms.js` | Finds op note terms and short forms such as PET CT or D lap, and dates, by their sound and the words around them. Holds no drug names on purpose |

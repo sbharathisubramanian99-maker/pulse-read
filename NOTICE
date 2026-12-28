@@ -17,7 +17,15 @@ ort/ is ONNX Runtime Web by Microsoft, MIT licence (licences/onnxruntime-LICENSE
 
 model/words.txt holds the words used to point out doubtful ones. The English words are from SCOWL
 (licences/SCOWL-Copyright.txt). Medical words were collected from public sample reports (mtsamples.com). Operative terms of each
-specialty and Indian brand names were added by hand.
+specialty and Indian brand names were added by hand. More medical words come from the texts named below, and more Indian brand names from the
+indian_drug_mcqa dataset by Eka Care (MIT licence).
+
+model/guide-1.bin is a table of how often word pieces follow each other in medical texts. It holds no sentences. It was
+counted in: open-access case reports from PubMed Central with a CC BY or CC0 licence (listed in
+licences/guide-articles.txt), sample reports from mtsamples.com,
+MedMCQA exam texts (Apache License 2.0), the texts of the training recordings named above, transcripts of NPTEL lectures
+(CC BY 4.0) and practice op note lines written for this project.
+
 Drug names are from RxNorm: this product uses publicly available data courtesy of the U.S. National
 Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services;
 NLM is not responsible for the product and does not endorse or recommend this or any other product.
