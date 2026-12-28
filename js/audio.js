@@ -68,7 +68,7 @@ export class Splitter {
   constructor(rate, { pause = 0.7, max = 16, lead = 0.6, quick = 0.6 } = {}) {
     this.rate = rate; this.quick = quick; this.n = Math.round(rate * 0.03); this.pauseN = Math.round(pause / 0.03);
     this.maxN = Math.round(max / 0.03); this.leadN = Math.round(lead / 0.03);
-    this.rest = new Float32Array(0); this.w = []; this.lv = []; this.past = []; this.on = false; this.quiet = 0; this.loud = 0; this.level = 0; this.mark = 0;
+    this.rest = new Float32Array(0); this.w = []; this.lv = []; this.past = []; this.on = false; this.quiet = 0; this.loud = 0; this.level = 0; this.mark = 0; this.idle = 0;
   }
   push(x) {
     const a = new Float32Array(this.rest.length + x.length); a.set(this.rest); a.set(x, this.rest.length);
@@ -85,7 +85,7 @@ export class Splitter {
     const speech = r > Math.max(this.floor * (this.on ? 1.7 : 2.5), top * 0.06, 0.0015); if (speech) this.mark++;
     this.w.push(f); this.lv.push(r);
     if (!this.on) {
-      this.loud = speech ? this.loud + 1 : 0;
+      this.idle++; this.loud = speech ? this.loud + 1 : 0;
       if (this.loud >= 3) { this.on = true; this.quiet = 0; }
       else if (this.w.length > this.leadN + 3) { this.w.shift(); this.lv.shift(); }
       return null;
@@ -102,7 +102,7 @@ export class Splitter {
   }
   cut(at, stay) {
     const o = join(this.w.slice(0, at)); this.w = this.w.slice(at); this.lv = this.lv.slice(at);
-    this.on = stay; this.quiet = 0; this.loud = 0; return o;
+    this.on = stay; this.quiet = 0; this.loud = 0; this.idle = 0; return o;
   }
   peek() { return join(this.w.slice(0, this.w.length - (this.quiet >> 1))); } // the piece so far, for starting work early
   end() { const o = this.on ? join([...this.w, this.rest]) : null; this.w = []; this.lv = []; this.rest = new Float32Array(0); this.on = false; this.loud = 0; return o; }

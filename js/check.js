@@ -1,7 +1,11 @@
 // Points out what the doctor should look at: drug names, and words that are in neither the English nor the medical list.
 import { SHORTS } from './terms.js';
 let common = null, known = null, drugs = null;
-export function load(text) { const [a, b, c] = text.split('\n').map(l => new Set(l.split(' '))); common = a; known = new Set([...a, ...b]); drugs = c; }
+// The lines of words.txt: words common in medical notes (medical, everyday), other words (medical, everyday), drugs (in common use, others).
+export function load(text) {
+  const L = text.trim().split('\n').map(l => l.split(' ')); common = new Set([...L[0], ...L[1]]); known = new Set([...common, ...L[2], ...L[3]]); drugs = new Set([...L[4], ...L[5]]);
+  return { first: [...L[4], ...L[0]], rest: [...L[2], ...L[5]] }; // for suggestions
+}
 const parts = w => w.toLowerCase().replace(/['’]s$/, '').split(/['’]/).filter(Boolean);
 export const isDrug = w => !!drugs && w.toLowerCase().split(/[^a-z]+/).some(p => drugs.has(p));
 export const isKnown = w => !known || SHORTS.has(w) || parts(w).every(p => known.has(p) || drugs.has(p) || /^[ai]$/.test(p));

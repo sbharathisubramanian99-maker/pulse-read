@@ -11,15 +11,16 @@ version: it has not been checked on enough phones to be used for patient records
 
 | File | Purpose |
 |---|---|
-| `index.html`, `js/app.js` | The screen: note, saved notes, word fixes, phone check |
-| `js/note.js`, `js/notes.js` | Op note headings and moving between them; saving on the phone |
+| `index.html`, `js/app.js` | The screen: note, saved notes, word fixes, templates, the doctor's own words, phone check |
+| `js/note.js`, `js/notes.js` | Templates, their headings and moving between them; saving on the phone |
 | `js/commands.js` | Spoken punctuation, layout and voice commands |
 | `js/check.js`, `model/words.txt` | Points out doubtful words and every drug name |
+| `js/suggest.js` | Suggests words that sound like a doubtful one. The doctor chooses; a drug name is never written by itself |
 | `js/capture.js`, `js/mic.js` | Microphone |
-| `js/engine.js`, `js/audio.js` | Runs the speech model in a worker; pause detection and sound features |
-| `js/terms.js` | Finds op note terms and short forms such as PET CT or D lap by their sound and the words around them. Holds no drug names on purpose |
+| `js/engine.js`, `js/audio.js` | Runs the speech model in a worker; pause detection and sound features. Reads each finished sentence once more as a whole |
+| `js/terms.js` | Finds op note terms and short forms such as PET CT or D lap, and dates, by their sound and the words around them. Holds no drug names on purpose |
 | `sw.js` | Offline use and updates |
 
-Tests: `node test/commands.test.mjs`, `node test/note.test.mjs` and `node test/terms.test.mjs`.
+Tests: run each file in `test/` with `node`.
 
 The speech model is Google's MedASR and has its own terms and use restrictions: see `NOTICE` and `licences/`.

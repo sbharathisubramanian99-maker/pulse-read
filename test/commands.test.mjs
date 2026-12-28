@@ -22,4 +22,5 @@ c('{next section}',['next']);c('go to findings.',['go:Findings']);c('Go to post-
 for(const r of ['ate] {delete that}. [Echo]',']delete that}','{delete that}.'])c(r,['undo']);
 c('ae]. {next} section} [Echo]',['next']);c('aame] {comma} [Echo]',[',']);c('{full stop}Echo',['.']);c('e] {fullstop} [Echo]',['.']);c('{start dictation}',['stop']);c('go to procedure.]',['go:Procedure']);
 t('Echo showed normal LV function','Echo showed normal LV function');t('Patient sent for 2D echo','Patient sent for 2D echo');t('Stomach','Stomach');
+c('{next dictation}',['next']);c('The skin was closed W will stop',['The skin was closed','.']);c('bleeding will stop',['bleeding will stop']);c('willstop',['.']);
 console.log(bad?bad+' FAILED':'all command tests pass');process.exit(bad?1:0);

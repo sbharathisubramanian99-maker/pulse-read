@@ -1,11 +1,12 @@
 // The speech engine. Runs in its own worker so that the screen stays smooth.
 import * as ort from '../ort/ort.wasm.min.mjs';
-import { RATE, resample, features, trim, levels, Splitter } from './audio.js';
-import { compile, read } from './terms.js';
+import { RATE, resample, features, trim, levels, join, Splitter } from './audio.js';
+import { compile, read, find, flat, TERMS, SHORT } from './terms.js';
 import { load, level } from './check.js';
+import { prepare, closest } from './suggest.js';
 
 const BASE = new URL('../', import.meta.url), CACHE = 'speech-model-v1';
-let session, tokens, terms, own = [], split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
+let session, tokens, terms, lists, pool, own = [], more = [], split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
 
 // iPhones can refuse a very large shared memory reservation, so ask for less until one is accepted.
 const Mem = WebAssembly.Memory;
@@ -42,7 +43,7 @@ async function small(name) { // a small file, with a few more tries when the con
 }
 
 async function init(o) {
-  const t0 = performance.now(), info = JSON.parse(await small('model/model.json')); load(await small('model/words.txt'));
+  const t0 = performance.now(), info = JSON.parse(await small('model/model.json')); lists = load(await small('model/words.txt'));
   const store = await caches.open(CACHE).catch(() => null), graph = new Uint8Array(info.graph.size);
   let weights = new Uint8Array(info.size), at = 0, fetched = await getPart(info.graph, graph, store, () => {});
   for (const p of info.parts) {
@@ -61,7 +62,7 @@ async function init(o) {
 }
 
 // The doctor's own words are listened for as well, but never drug names: those must not be swapped by sound.
-function learn() { if (tokens) terms = compile(tokens, own.filter(w => w.replace(/[^a-z0-9]/gi, '').length > 2 && !w.split(/[^A-Za-z]+/).some(p => level(p) === 3))); }
+function learn() { if (tokens) terms = compile(tokens, [...own, ...more].filter(w => w.replace(/[^a-z0-9]/gi, '').length > 2 && !w.split(/[^A-Za-z]+/).some(p => level(p) === 3))); }
 
 async function transcribe(x) {
   const f = features(x); if (!f.frames) return { text: '', guess: [] };
@@ -74,34 +75,70 @@ async function transcribe(x) {
     let m = -Infinity, s = 0; for (let v = 0; v < V; v++) if (data[o + v] > m) m = data[o + v];
     for (let v = 0; v < V; v++) s += Math.exp(data[o + v] - m); s = Math.log(s) + m; for (let v = 0; v < V; v++) lp[o + v] = data[o + v] - s;
   }
-  r.logits.dispose?.(); r.logits_len.dispose?.(); return read(terms, lp, T, V, tokens, { level });
+  r.logits.dispose?.(); r.logits_len.dispose?.(); return read(terms, lp, T, V, tokens, { level, seen: words => remember(words, lp, T) });
+}
+// The scores of the last few minutes are kept in a compact form, so that a doubtful word can be compared with similar words by its sound.
+let heard = [], kept = 0;
+function remember(words, lp, T) {
+  if (!words.length) return; const q = new Uint8Array(lp.length); for (let i = 0; i < q.length; i++) q[i] = Math.min(255, -16 * lp[i]);
+  heard.push({ words, q, T }); kept += q.length; while (kept > 8e6) kept -= heard.shift().q.length;
+}
+// The words that sound most like a doubtful one: the doctor's own words, drugs, medical words and op note terms. The doctor chooses, the app only suggests.
+function ideas(word, count = 5) {
+  if (!lists || !tokens) return []; pool ||= [...prepare([...TERMS, ...SHORT, ...lists.first], 0.08), ...prepare(lists.rest)];
+  const k = flat(word), near = closest(word, [...prepare(own, 0.16), ...pool], 40).filter(w => flat(w) !== k), V = tokens.length; if (!near.length || !k) return [];
+  for (let r = heard.length - 1; r >= 0; r--) {
+    const { words, q, T } = heard[r]; let i = -1, j = 0;
+    for (let a = 0; a < words.length && i < 0; a++) for (let z = a, s = ''; z < Math.min(words.length, a + 5); z++) { s += flat(words[z].s); if (s === k) { i = a; j = z; break; } }
+    if (i < 0) continue;
+    const from = Math.max(0, (words[i - 1]?.z ?? -1) - 3), to = Math.min(T, (words[j + 1]?.a ?? T) + 3), part = Float32Array.from(q.subarray(from * V, to * V), x => -x / 16), cost = {};
+    for (const h of find(compile(tokens, near, true), part, to - from, V, tokens, 40).hits) { const w = h.term.write; if (!(w in cost) || h.cost < cost[w]) cost[w] = h.cost; }
+    near.sort((a, b) => (cost[a] ?? 99) - (cost[b] ?? 99)); break;
+  }
+  return near.slice(0, count);
 }
 async function hear(x, from) {
   const t = performance.now(), r = resample(x, from), y = trim(r), { text, guess } = y ? await transcribe(y) : { text: '', guess: [] }, audioS = (y?.length || 0) / RATE, ms = performance.now() - t;
   if (audioS > 1) pace = pace ? pace * 0.7 + (0.3 * ms) / audioS : ms / audioS; // milliseconds for each second of speech
-  return { text, guess, audioS, ms, ...levels(r) };
+  return { y, text, guess, audioS, ms, ...levels(r) };
 }
 function queue(x, from, id, ready) {
-  const mine = run, ended = performance.now(); waiting++;
+  const mine = run, n = id ? 0 : ++count, ended = performance.now(); waiting++;
   chain = chain.then(async () => {
-    const h = await (ready || hear(x, from));
-    postMessage({ type: 'text', id, run: mine, ...h, waitMs: performance.now() - ended, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
+    const { y, ...h } = await (ready || hear(x, from));
+    if (n && mine === run && y) { group.push({ n, y, text: h.text }); if (ENDS.test(h.text) || group.reduce((s, p) => s + p.y.length, 0) > 10 * RATE) again(); }
+    postMessage({ type: 'text', id, n, run: mine, ...h, waitMs: performance.now() - ended, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
   }).catch(e => postMessage({ type: 'error', where: 'transcribe', message: String(e?.message || e) })).then(() => waiting--);
+}
+// Words are heard far better in a whole sentence than in short pieces between pauses. So when a sentence
+// has ended, its pieces are joined and read once more, and the app corrects the note.
+const ENDS = /\{[^{}]*(?:stop|line|paragraph|section|heading|point|question mark)\s*\}[\s.]*$/i, letters = s => s.replace(/[^a-z0-9]/gi, '').length;
+let group = [], count = 0;
+function again() {
+  const g = group, mine = run, all = g.reduce((s, p) => s + p.y.length, 0), most = Math.max(0, ...g.map(p => p.y.length)); group = [];
+  if (g.length < 2 || pace > 600 || (most > 4 * RATE && most > all * 0.8)) return; // nothing to gain, or this phone is too slow for it
+  waiting++;
+  chain = chain.then(async () => {
+    const t = performance.now(), r = await transcribe(join(g.map(p => p.y)));
+    if (letters(r.text) >= 0.6 * letters(g.map(p => p.text).join(''))) postMessage({ type: 'again', run: mine, ns: g.map(p => p.n), ...r, audioS: all / RATE, ms: performance.now() - t });
+  }).catch(e => postMessage({ type: 'error', where: 'reading again', message: String(e?.message || e) })).then(() => waiting--);
 }
 const done = s => { queue(s, rate, undefined, early?.mark === split.mark ? early.work : null); early = null; };
 
 self.onmessage = ({ data: m }) => {
-  if (m.type === 'init') { own = m.words || []; // speech that arrives before the model is ready waits its turn
+  if (m.type === 'init') { own = m.words || []; more = m.more || []; // speech that arrives before the model is ready waits its turn
     const p = init(m); p.catch(e => postMessage({ type: 'error', where: 'init', message: String(e?.message || e) })); chain = p.catch(() => {});
   }
-  else if (m.type === 'start') { run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
+  else if (m.type === 'start') { group = []; count = 0; run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
   else if (m.type === 'audio' && split) {
     split.push(m.data).forEach(done);
     // After a third of a second of quiet, a short piece is converted at once instead of waiting for the full pause.
     if (split.on && split.quiet >= 11 && early?.mark !== split.mark && !waiting && pace && split.w.length * 0.03 * pace < 900) { const x = split.peek(), work = chain.then(() => hear(x, rate)); work.catch(() => {}); early = { mark: split.mark, work }; }
+    if (group.length > 1 && !waiting && split.idle > 80) again(); // about three seconds of silence
     postMessage({ type: 'level', level: split.level, noisy: split.on && split.past.length > 60 && split.clear < 20 });
   }
-  else if (m.type === 'stop') { const s = split?.end(); if (s) done(s); split = early = null; const r = run; chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }
-  else if (m.type === 'words') { own = m.words; learn(); }
+  else if (m.type === 'stop') { const s = split?.end(); if (s) done(s); split = early = null; const r = run; chain = chain.then(() => { again(); chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }); }
+  else if (m.type === 'words') { own = m.words; more = m.more; learn(); }
+  else if (m.type === 'ideas') { let list = []; try { list = ideas(m.word); } catch {} postMessage({ type: 'ideas', word: m.word, list }); }
   else if (m.type === 'clip') queue(m.data, m.rate, m.id);
 };

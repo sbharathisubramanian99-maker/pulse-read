@@ -1,9 +1,24 @@
 import { append } from './commands.js';
-// The order of an op note, and moving between its headings. A heading is a line that starts with its name and a colon.
-export const HEADINGS = ['Diagnosis', 'Procedure', 'Surgeon', 'Anaesthesia', 'Position', 'Incision', 'Findings', 'Steps', 'Blood loss', 'Drains', 'Closure', 'Complications', 'Post-op orders'];
-export const template = () => HEADINGS.map(h => h + ': ').join('\n');
-const LINE = new RegExp(`^(${HEADINGS.join('|')}):`, 'gim');
-export const find = text => [...text.matchAll(LINE)].map(m => ({ name: HEADINGS.find(h => h.toLowerCase() === m[1].toLowerCase()), at: m.index, from: m.index + m[0].length }));
+// The ready-made templates. The doctor can change them, and add more, in the Templates section.
+export const FIRST = [
+  { name: 'Operation note', headings: ['Diagnosis', 'Procedure', 'Surgeon', 'Anaesthesia', 'Position', 'Incision', 'Findings', 'Steps', 'Blood loss', 'Drains', 'Closure', 'Complications', 'Post-op orders'] },
+  { name: 'OPD note', headings: ['Diagnosis', 'History', 'Complaints', 'Advice'] },
+];
+export const unique = L => L.filter((h, i) => L.findIndex(x => x.toLowerCase() === h.toLowerCase()) === i);
+// Headings as the doctor wrote them: one on each line, or separated by commas.
+export const tidy = text => unique(text.split(/[\n,;]+/).map(h => h.split(':')[0].trim().replace(/^(?:\d+[.)]|[-•*])\s*/, '').replace(/\s+/g, ' ').slice(0, 60).replace(/[\s.\-–]+$/, '')).filter(h => /\p{L}/u.test(h)).map(h => h[0].toUpperCase() + h.slice(1)));
+
+// A heading is a line that starts with its name and a colon. old: headings that were removed, but can still be in earlier notes.
+let templates, known, LINE;
+export function use(list, old = []) {
+  templates = list; known = unique([...list.flatMap(t => t.headings), ...FIRST.flatMap(t => t.headings), ...old]);
+  LINE = new RegExp(`^(${[...known].sort((a, b) => b.length - a.length).map(h => h.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')).join('|')}):`, 'gim');
+}
+use(FIRST);
+export const all = () => templates, headings = () => unique(templates.flatMap(t => t.headings));
+export const template = name => (templates.find(t => t.name === name)?.headings || []).map(h => h + ': ').join('\n');
+export const untouched = text => !text.replace(LINE, '').trim(); // nothing written yet
+export const find = text => [...text.matchAll(LINE)].map(m => ({ name: known.find(h => h.toLowerCase() === m[1].toLowerCase()), at: m.index, from: m.index + m[0].length }));
 const end = (text, list, i) => { let z = i + 1 < list.length ? list[i + 1].at : text.length; while (z > list[i].from && text[z - 1] === '\n') z--; return z; };
 const place = (text, list, i) => { const z = end(text, list, i); return z === list[i].from ? { text: text.slice(0, z) + ' ' + text.slice(z), at: z + 1, name: list[i].name } : { text, at: z, name: list[i].name }; };
 
@@ -11,7 +26,8 @@ const place = (text, list, i) => { const z = end(text, list, i); return z === li
 export function go(text, name) {
   let list = find(text), i = list.findIndex(h => h.name === name);
   if (i < 0) {
-    const later = list.find(h => HEADINGS.indexOf(h.name) > HEADINGS.indexOf(name)), at = later ? later.at : text.trimEnd().length;
+    const used = T => T.filter(h => list.some(x => x.name === h)).length, order = [...templates, ...FIRST].map(t => t.headings).filter(T => T.includes(name)).sort((a, b) => used(b) - used(a))[0] || [];
+    const later = list.find(h => order.indexOf(h.name) > order.indexOf(name)), at = later ? later.at : text.trimEnd().length;
     text = later ? `${text.slice(0, at)}${name}: \n${text.slice(at)}` : `${text.slice(0, at)}${at ? '\n' : ''}${name}: `;
     list = find(text); i = list.findIndex(h => h.name === name);
   }

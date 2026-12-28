@@ -8,7 +8,7 @@ const C = {
   'new line': 'line', newline: 'line', 'next line': 'line', 'new paragraph': 'para', 'next paragraph': 'para', 'next point': 'point', 'new point': 'point',
   'next section': 'next', 'next heading': 'next', 'previous section': 'prev', 'previous heading': 'prev', 'undo that': 'undo', 'delete that': 'undo', 'stop dictation': 'stop', 'start dictation': 'stop',
 };
-const BRACED = { ...C, period: '.', colon: ':', coma: ',', paragraph: 'para', 'open paren': '(', 'close paren': ')', 'open parenthesis': '(', 'close parenthesis': ')', undo: 'undo' };
+const BRACED = { ...C, period: '.', colon: ':', coma: ',', paragraph: 'para', 'open paren': '(', 'close paren': ')', 'open parenthesis': '(', 'close parenthesis': ')', undo: 'undo', 'next dictation': 'next', 'next session': 'next', 'next selection': 'next' };
 const byLength = o => Object.keys(o).sort((a, b) => b.length - a.length).join('|').replace(/ /g, '[ -]?');
 const TAIL = new RegExp(`(${byLength(BRACED)})\\s*\\}+`, 'gi'), BARE = new RegExp(`\\b(${byLength(C)})\\b`, 'gi');
 const norm = s => s.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/ +/g, ' ').trim();
@@ -28,7 +28,7 @@ function command(inner) {
 
 export function parse(raw, headings = []) {
   const found = [], hold = c => `\u0001${found.push(c) - 1}\u0002`;
-  let s = raw.replace(/\{\s*(next|previous)\b[^{}]*section\s*\}/gi, '{$1 section}').replace(/\bG(?:o|0)? to (?=\w)/g, 'go to ').replace(/[\s.]*\[?(?:E?cho|ch)\]?\s*$/, m => (/[[\]]|^E/.test(m.trim()) ? ' ' : m)) // the model's label for silence
+  let s = raw.replace(/\{\s*(next|previous)\b[^{}]*section\s*\}/gi, '{$1 section}').replace(/\b(?:W will|will ?st|will) ?stop(?=[\s.]*$)|\bwillstop\b/gi, m => (/^will stop$/i.test(m) ? m : '{full stop}')).replace(/\bgo to (the )?advise\b/gi, 'go to advice').replace(/\btoday(?:['’]?s)? date\b/gi, () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })).replace(/\bG(?:o|0)? to (?=\w)/g, 'go to ').replace(/[\s.]*\[?(?:E?cho|ch)\]?\s*$/, m => (/[[\]]|^E/.test(m.trim()) ? ' ' : m)) // the model's label for silence
     .replace(/^\s*(?![A-Z]{4})[A-Za-z]{0,5}\][\s.,]*/, '').replace(/\}([a-z]{1,2})(?=\s|$)/g, '}').replace(/(^|\s)\w\]\s*/g, '$1')
     .replace(/\[?\b([A-Z][A-Z /-]{3,})\]/g, (_, h) => h[0] + h.slice(1).toLowerCase())
     .replace(/\{\s*([^{}\s]+)\s*\}\s*([^{}\s]+)\s*\}/g, '{$1 $2}')
@@ -37,9 +37,9 @@ export function parse(raw, headings = []) {
     .replace(/(\u0001\d+\u0002)\s*\{?\s*sign\b\s*\}?/gi, '$1').replace(/[{}[\]]/g, ' ');
   s = s.replace(BARE, m => { const c = C[norm(m)] || command(m); return c ? hold(c) : m; });
   if (headings.length) {
-    const names = headings.map(norm).sort((a, b) => b.length - a.length).map(h => h.replace(/ /g, '[ -]?') + '?');
-    s = s.replace(new RegExp(`\\bgo to (?:the )?(${names.join('|')})\\b(?: section| heading)?`, 'gi'), (_, h) => {
-      const k = norm(h).replace(/ /g, ''), hit = headings.find(x => { const n = norm(x).replace(/ /g, ''); return n === k || n === k + 's' || n.slice(0, -1) === k; });
+    const plain = h => h.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), names = headings.map(plain).filter(Boolean).sort((a, b) => b.length - a.length).map(h => h.replace(/ /g, '[ /-]?') + (/.{4}[a-z]$/.test(h) ? '?' : ''));
+    if (names.length) s = s.replace(new RegExp(`\\bgo to (?:the )?(${names.join('|')})\\b(?: section| heading)?`, 'gi'), (_, h) => {
+      const k = plain(h).replace(/ /g, ''), hit = headings.find(x => plain(x).replace(/ /g, '') === k) || headings.find(x => { const n = plain(x).replace(/ /g, ''); return n.length > 4 && n.slice(0, -1) === k; });
       return hit ? hold('go:' + hit) : _;
     });
   }

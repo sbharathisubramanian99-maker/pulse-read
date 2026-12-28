@@ -1,8 +1,9 @@
-import { template, go, step, begin, title, section, find, write, HEADINGS } from '../js/note.js';
+import { FIRST, use, headings, tidy, template, go, step, begin, title, section, find, write, untouched } from '../js/note.js';
+import { parse } from '../js/commands.js';
 let bad = 0; const is = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAILED', name, '\n want', JSON.stringify(want), '\n got ', JSON.stringify(got)); } };
-const T = template(); is('all headings found', find(T).length, HEADINGS.length); is('starts at diagnosis', begin(T), 'Diagnosis: '.length);
+const T = template('Operation note'), D = template('OPD note'); is('all headings found', find(T).length, FIRST[0].headings.length); is('starts at diagnosis', begin(T), 'Diagnosis: '.length);
 const put = (r, w) => r.text.slice(0, r.at) + w + r.text.slice(r.at);
-let n = put(go(T, 'Findings'), 'Inflamed appendix.'); is('go to findings', n.split('\n')[6], 'Findings: Inflamed appendix.'); is('others untouched', n.split('\n').length, HEADINGS.length);
+let n = put(go(T, 'Findings'), 'Inflamed appendix.'); is('go to findings', n.split('\n')[6], 'Findings: Inflamed appendix.'); is('others untouched', n.split('\n').length, FIRST[0].headings.length);
 const f = go(n, 'Findings'); is('goes to the end of the text', put(f, ' No pus.').split('\n')[6], 'Findings: Inflamed appendix. No pus.');
 const s = step(n, f.at, 1); is('next section', s.name, 'Steps'); is('next lands after the colon', put(s, 'X').split('\n')[7], 'Steps: X'); is('previous section', step(n, f.at, -1).name, 'Incision');
 is('stays at the last', step(n, n.length, 1).name, 'Post-op orders'); is('stays at the first', step(n, 3, -1).name, 'Diagnosis'); is('no headings', step('plain text', 3, 1), null);
@@ -16,4 +17,15 @@ const g = go(T, 'Steps'); is('points begin at 1 under a heading', say(g.text, g.
 const two = say(g.text, g.at, { c: 'point' }, { t: 'Port placed' }), o = go(two, 'Post-op orders'); is('numbering begins again in the next section', say(o.text, o.at, { c: 'point' }, { t: 'nil by mouth' }).endsWith('Post-op orders:\n1. Nil by mouth'), true);
 is('replaces a selected word', write('The wet t scan', 4, 9, { t: 'PET CT' }), { text: 'The PET CT scan', at: 10 }); is('adds a space in the middle', write('The scan', 4, 4, { t: 'CT' }), { text: 'The CT scan', at: 6 }); is('adds to the end', write('Skin', 4, 4, { t: 'Closed' }), { text: 'Skin closed', at: 11 }); is('punctuation in the middle', write('Skin closed', 4, 4, { c: ',' }), { text: 'Skin, closed', at: 5 });
 is('heading without a space', write('Findings:', 9, 9, { t: 'normal' }).text, 'Findings: Normal');
+is('OPD note', D, 'Diagnosis: \nHistory: \nComplaints: \nAdvice: '); { let p = begin(D); const seen = [section(D, p)]; for (let i = 0; i < 4; i++) { p = step(D, p, 1).at; seen.push(section(D, p)); } is('next section through an OPD note', seen, ['Diagnosis', 'History', 'Complaints', 'Advice', 'Advice']); }
+is('go to advice', section(D, go(D, 'Advice').at), 'Advice'); is('heading in an empty note', go('', 'Complaints').text, 'Complaints: '); is('goes in its place', go('Complaints: pain', 'Diagnosis').text, 'Diagnosis: \nComplaints: pain'); is('history in an operation note goes last', go(T, 'History').text, T.trimEnd() + '\nHistory: ');
+is('untouched templates', [T, D, '', ' \n', D + 'rest', 'Diagnosis: pain'].map(untouched), [true, true, true, true, false, false]);
+// Templates the doctor changes or adds
+is('headings as typed', tidy(' 1. diagnosis:\n- Chief complaints\n\nK/C/O, O/E;  plan of  action.\nDIAGNOSIS\n123\n* Day 2 -'), ['Diagnosis', 'Chief complaints', 'K/C/O', 'O/E', 'Plan of action', 'Day 2']);
+{ const cmd = s => parse(s, headings()).map(x => x.t ?? x.c), mineT = { name: 'Ward note', headings: ['Day 1', 'Day 2', 'O/E', 'Chief complaints', 'Rx (oral)', 'Allergies'] }; use([FIRST[0], { name: 'OPD note', headings: ['Diagnosis', 'Past history', 'Complaints', 'Advice'] }, mineT], ['Allergy']);
+  is('own template', template('Ward note'), 'Day 1: \nDay 2: \nO/E: \nChief complaints: \nRx (oral): \nAllergies: '); is('own headings are found', find(template('Ward note') + 'none').map(h => h.name), mineT.headings); is('own template is untouched', untouched(template('Ward note')), true);
+  is('go to own headings', ['go to day 2', 'Go to day 1.', 'go to O/E', 'go to the chief complaints', 'go to allergies', 'go to allergie', 'go to past history', 'go to rx oral'].map(cmd), [['go:Day 2'], ['go:Day 1'], ['go:O/E'], ['go:Chief complaints'], ['go:Allergies'], ['go:Allergies'], ['go:Past history'], ['go:Rx (oral)']]);
+  is('ordinary words stay', ['asked to go to theatre', 'go to day care'].map(cmd), [['asked to go to theatre'], ['go to day care']]);
+  is('a removed heading still works in an old note', [step('Diagnosis: A\nHistory: B\nAllergy: C', 3, 1).name, section('Diagnosis: A\nAllergy: C', 20)], ['History', 'Allergy']); is('renamed heading goes in its place', go('Diagnosis: A\nAdvice: B', 'Past history').text, 'Diagnosis: A\nPast history: \nAdvice: B');
+  use([]); is('no templates left', [headings(), untouched('Diagnosis: '), cmd('go to theatre')], [[], true, ['go to theatre']]); use(FIRST); }
 console.log(bad ? bad + ' FAILED' : 'all note tests pass'); process.exit(bad ? 1 : 0);

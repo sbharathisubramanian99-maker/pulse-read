@@ -13,7 +13,7 @@ ORIF|CRIF|K-wire fixation|total knee replacement|total hip replacement|arthrosco
 tonsillectomy|adenoidectomy|septoplasty|FESS|mastoidectomy|tympanoplasty|tracheostomy|craniotomy|CABG|angioplasty|phacoemulsification
 gallbladder|cystic duct|cystic artery|common bile duct|Calot's triangle|appendix|caecum|sigmoid colon|transverse colon|rectum|omentum|peritoneum|rectus sheath|subcutaneous tissue|uterus|urinary bladder|ureter|inferior vena cava|lymph nodes
 Vicryl|Prolene|Ethilon|Monocryl|silk|mesh|stapler|clips|Foley catheter|Ryle's tube|Romovac drain|abdominal drain|chest tube
-haemostasis achieved|haemostasis secured|blood loss|wound closed in layers|skin closed|skin stapled|sterile dressing applied|counts correct|specimen sent for histopathology|procedure uneventful|patient tolerated the procedure well|shifted to recovery|parts painted and draped
+haemostasis achieved|haemostasis secured|blood loss|wound closed in layers|done outside|once daily|twice daily|thrice daily|skin closed|skin stapled|sterile dressing applied|counts correct|specimen sent for histopathology|procedure uneventful|patient tolerated the procedure well|shifted to recovery|parts painted and draped
 nil by mouth|IV fluids|IV antibiotics`.split(/[|\n]/);
 // Short forms the engine listens for. They stay short forms: nothing is written out in full.
 export const SHORT = `D lap|lap chole|CRS|HIPEC|CRS HIPEC|CRS and HIPEC|CRS with HIPEC|PCI|UGI endoscopy|UGIE|OGD|OGD scopy|EUS|CBD|CBD stone|CBD stent|CHD|IVC|SVC|SMA|SMV|IMA|IMV|GDA|CHA|RLN|IJV|SCM
@@ -28,7 +28,7 @@ const ONLY = 'PIPEC GA SA EA LA OT BP PR RR HR PV PA PS RS DM TB MI AF PE PD VH 
 export const SHORTS = new Set([...TERMS, ...SHORT, ...ONLY].flatMap(t => t.split(/[^A-Za-z]+/)).filter(w => /^[A-Z]{2,}$/.test(w)));
 // Other ways the model writes the sound of a term. Only ones that make no sense in an op note.
 const SAY = {
-  'PET CT': ['pad CT', 'pat CT', 'bet CT', 'wet CT', 'bed CT', 'pet city'], 'D lap': ['D-lap', 'Dlap', 'dee lap', 'de lap', 'delab', 'dlab'], 'lap chole': ['lap coli', 'lap cole', 'lap koli'],
+  'PET CT': ['pad CT', 'pat CT', 'bet CT', 'wet CT', 'bed CT', 'pet city', 'PE CT'], 'D lap': ['D-lap', 'Dlap', 'dee lap', 'de lap', 'delab', 'dlab'], 'lap chole': ['lap coli', 'lap cole', 'lap koli'],
   LUTS: ['lats', 'lutz', 'lutts'], HIPEC: ['hi pec', 'hypec', 'hi peck', 'hipeck', 'hpeck', 'hipac', 'hi pack', 'hypack', 'hipex', 'hypex', 'ipec', 'ipick', 'ipic'], 'UGI endoscopy': ['UTI endoscopy'],
   TPN: ['TP and'], PCNL: ['PC and L'], SLNB: ['SL and B'], ALND: ['AL and D'], RPLND: ['RPL and D'], FNAC: ['F and AC'], NDVH: ['and DVH'], TKR: ['TK are'], THR: ['TH are'],
 };
@@ -41,16 +41,21 @@ const AROUND = [
   [new RegExp(`\\b(plan(?:ned)? for|posted for|underwent|status post|previous) (?:${LAP})\\b(?! (?:chole|append|pads?|sponge|report|test|value))`, 'gi'), '$1 D lap', 'D lap'],
   [new RegExp(`(^|[.,}] *|\\band )(?:${LAP})(?= (?:(?:and|with) (?:biopsy|proceed|staging)|followed by|(?:was |is )?(?:done|performed)|findings)\\b)`, 'gi'), '$1D lap', 'D lap'],
   [new RegExp(`(^|[.,}] *|\\band )(?:${LAP})(?= (?:show(?:s|ed|ing)|revealed)\\b[^.{]*(?:nodul|perito|ascit|deposit|metast|\\bmets|oment|adhes|disease|free fluid))`, 'gi'), '$1D lap', 'D lap'],
+  [/\bh[aeiy]{1,2}p[aei](?:ck?|k|x|q)s?\b(?! ?ct)/gi, 'HIPEC', 'HIPEC'],
+  [/\bPCD\b(?=[^.{]*\b(?:show(?:s|ed|ing)?|uptake|avid|metabolic|SUV|scan)\b)/g, 'PET CT', 'PET CT'],
+  [/(?<=\b(?:CT|MRI|scan|biopsy|scopy|endoscopy|echo|FNAC|USG|surgery|lap|MRCP|ERCP|X-ray|procedure|chemotherapy|HPE|IHC)[.,]? )then (?=outside\b)/gi, 'done '],
   [/\band BM(?= (?:for|from|since|till|until|overnight|status)\b)/g, 'NBM', 'NBM'],
   [/\bthen(?= *\{ *full ?stop *\})/gi, 'done'],
 ];
+// Months, which the speech model hears badly. "in" often runs into them. May and March are also ordinary words, so they only count next to a year.
+const MONTH = { January: ['januy', 'januery'], February: ['febry', 'febri', 'febuary', 'febrary'], March: ['mach', 'mch', 'marsh', 'ma', 'mac', 'mar', 'much'], April: ['apil'], May: ['me'], June: [], July: [], August: ['agas', 'ogas', 'agust', 'ogust'], September: ['septemba', 'setember', 'septembr'], October: ['octoba', 'octobr'], November: ['novemba', 'novembr'], December: ['desember', 'desemba', 'dissember', 'dissemba', 'disember', 'dsemba', 'dsember', 'thissember', 'thissemba', 'this ember', 'this sember', 'the sember', 'decemba'] };
 export const SPOKEN = ['comma', 'full stop', 'new line', 'next line', 'new paragraph', 'next point', 'next section', 'delete that', 'open bracket', 'close bracket', 'question mark'];
 
 const US = [[/anaesth/g, 'anesth'], [/haem/g, 'hem'], [/oedema/g, 'edema'], [/caecum/g, 'cecum'], [/oophor/g, 'oophor'], [/appendicectomy/g, 'appendectomy']];
 const forms = t => { const s = new Set([t]), u = US.reduce((a, [x, y]) => a.replace(x, y), t); s.add(u); for (const x of [...s]) { if (/[ -]/.test(x) && /[A-Z]{2}/.test(x)) { s.add(x.replace(/ /g, '-')); s.add(x.replace(/[ -]/g, '')); s.add(x.replace(/ (?=[A-Z]{2})/, '/')); } if (x.includes('-')) s.add(x.replace(/-/g, ' ')); } return [...s]; };
 
 // Prepares every way the model could spell a term from its word pieces.
-export function compile(tokens, extra = []) {
+export function compile(tokens, extra = [], only = false) {
   const low = tokens.map(t => t.toLowerCase()), first = new Map();
   low.forEach((t, v) => { if (v > 3 && t) { if (!first.has(t[0])) first.set(t[0], []); first.get(t[0]).push(v); } });
   const build = (write, text) => {
@@ -58,10 +63,13 @@ export function compile(tokens, extra = []) {
     for (let i = 0; i < s.length; i++) for (const v of first.get(s[i]) || []) if (s.startsWith(low[v], i)) { into[i + low[v].length].push(arcs.length); arcs.push([i, i + low[v].length, v]); }
     return { write, key: flat(write), n: s.length, size: text.replace(/[^a-z0-9]/gi, '').length, arcs, into };
   };
-  const list = []; for (const t of new Set([...TERMS, ...SHORT, ...extra])) for (const f of [...forms(t), ...(SAY[t] || [])]) list.push(build(t, f));
+  const list = []; for (const t of new Set(only ? extra : [...TERMS, ...SHORT, ...extra])) for (const f of [...forms(t), ...(SAY[t] || [])]) list.push(build(t, f));
+  if (only) return list;
+  for (const [m, L] of Object.entries(MONTH)) for (const f of [m, ...L]) { list.push(build(m, f)); list.push(build('in ' + m, 'in' + f)); }
   for (const c of SPOKEN) { list.push(build(`{${c}}`, `{${c}}`)); list.push(build(`{${c}}`, c)); }
   return list;
 }
+const isMonth = w => /^(?:in ?)?(?:January|February|March|April|May|June|July|August|September|October|November|December)[.,]?$/.test(w || ''), lone = w => /^(?:in )?(?:March|May)$/.test(w);
 export const flat = t => US.reduce((a, [x, y]) => a.replace(x, y), t.toLowerCase()).replace(/[^a-z0-9]/g, '');
 const KEEP = /^(left|right|bilateral|no|not|nil|without|.*\d.*)$/i; // words that must never be replaced by a different one
 
@@ -72,10 +80,18 @@ export function find(list, lp, T, V, tokens, limit = 14) {
   for (let t = 0; t < T; t++) {
     const o = t * V; let b = 0; for (let v = 1; v < V; v++) if (lp[o + v] > lp[o + b]) b = v;
     best[t] = lp[o + b]; quiet[t] = Math.max(lp[o], lp[o + 1], lp[o + 2], lp[o + 3]) - best[t];
-    if (b !== prev && b > 3) { if (tokens[b][0] === '▁' || !words.length) words.push({ s: tokens[b].replace(/▁/g, ''), a: t, z: t }); else { const w = words[words.length - 1]; w.s += tokens[b]; w.z = t; } } else if (b === prev && b > 3) words[words.length - 1].z = t;
+    if (b !== prev && b > 3) { if (tokens[b][0] === '▁' || !words.length || (/^[a-z]/i.test(tokens[b]) && /^(19|20)\d\d$/.test(words[words.length - 1].s))) words.push({ s: tokens[b].replace(/▁/g, ''), a: t, z: t }); else { const w = words[words.length - 1]; w.s += tokens[b]; w.z = t; } } else if (b === prev && b > 3) words[words.length - 1].z = t;
     prev = b;
   }
   const W = words.length, hits = []; if (!W) return { words, hits };
+  // Something that may be a year: 2026, 20:26 or 20/26. A year after the next one is impossible in a note, so the best possible one is taken by its sound.
+  const top = new Date().getFullYear() + 1;
+  for (const w of words) {
+    const m = /^(19|20)[:/.]?(\d\d)[.,]?$/.exec(w.s); if (!m) continue; w.year = +(m[1] + m[2]); if (w.year <= top) continue;
+    const at = []; let p = -1; for (let t = w.a; t <= w.z; t++) { const o = t * V; let b = 0; for (let v = 1; v < V; v++) if (lp[o + v] > lp[o + b]) b = v; if (b !== p && /^\d$/.test(tokens[b])) at.push(t); p = b; }
+    const near = (t, d) => { const v = tokens.indexOf(d); let s = -1e9; for (let k = Math.max(0, t - 1); k <= Math.min(T - 1, t + 1); k++) s = Math.max(s, lp[k * V + v]); return s; };
+    let s = -1e9, y = 0; if (at.length === 4) for (let c = 2000; c <= top; c++) { const d = String(c), x = near(at[2], d[2]) + near(at[3], d[3]); if (x > s) { s = x; y = c; } } w.year = y;
+  }
   const opens = new Int32Array(T).fill(-1), ends = new Int32Array(T).fill(-1), X = -1e9, dead = -limit;
   words.forEach((w, j) => { for (let t = j ? words[j - 1].z + 1 : 0; t <= w.a; t++) opens[t] = j; ends[j + 1 < W ? words[j + 1].a - 1 : T - 1] = j; });
   for (const term of list) {
@@ -106,11 +122,15 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
     const said = words.slice(h.from, h.to + 1).map(w => w.s).join(' '), same = flat(said) === h.term.key, full = h.from === 0 && h.to === W - 1, list = said.split(/\s+/);
     let limit = Math.min(full ? whole : part, h.term.size < 4 ? short : per * (h.term.size - 1));
     const L = list.map(w => { const p = w.replace(/^[^\w]+|[^\w]+$/g, ''); return p.length > 1 && !/[{}\d]/.test(w) ? level(p) : 0; });
-    if (L.includes(3)) limit = -1; else if (!L.includes(0)) limit = Math.min(limit, L.includes(2) ? common : rare); // drug names are never replaced, and real words only when the sound is very close
-    return { ...h, said, same, full, limit, kept: list.some(w => KEEP.test(w.replace(/[^\w]/g, ''))) };
+    // One wrong word in a set phrase, such as "port painted and draped"
+    const own = h.term.write.split(' '), near = own.length > 2 && own.length === list.length && own.filter((w, i) => flat(w) === flat(list[i])).length === own.length - 1;
+    const date = isMonth(h.term.write) && (words[h.to + 1]?.year || words[h.from - 1]?.year); // a month next to a year is hardly ever anything else
+    if (isMonth(h.term.write) && !date) limit = Math.min(limit, 4); if (h.term.write[0] !== '{' && said.replace(/[^a-z]/gi, '').length < (date ? 1 : 2)) limit = -1;
+    if (L.includes(3) || (lone(h.term.write) && !date)) limit = -1; else if (near) limit = part; else if (date) limit = lone(h.term.write) ? 4 : 9; else if (!L.includes(0)) limit = Math.min(limit, L.includes(2) ? common : rare); // drug names are never replaced, and real words only when the sound is very close
+    return { ...h, said, same, full, limit, date, kept: list.some(w => KEEP.test(w.replace(/[^\w]/g, ''))) };
   });
-  const good = hits.filter(h => (h.full || h.term.write[0] !== '{') && (h.same || (h.cost <= h.limit && !h.kept))
-    && !hits.some(o => o.term.key !== h.term.key && o.from <= h.to && o.to >= h.from && o.cost < h.cost + margin && !h.same && !(h.from <= o.from && h.to >= o.to && h.term.key.includes(o.term.key)) && !(o.from <= h.from && o.to >= h.to && o.term.key.includes(h.term.key))));
+  const good = hits.filter(h => !(lone(h.term.write) && !h.date) && (h.full || h.term.write[0] !== '{') && (h.same || (h.cost <= h.limit && !h.kept))
+    && !hits.some(o => o.term.key !== h.term.key && o.from <= h.to && o.to >= h.from && o.cost < h.cost + margin && !h.same && !(h.date && !isMonth(o.term.write)) && !(h.from <= o.from && h.to >= o.to && h.term.key.includes(o.term.key)) && !(o.from <= h.from && o.to >= h.to && o.term.key.includes(h.term.key))));
   good.sort((x, y) => (x.cost - x.term.size * 0.6) - (y.cost - y.term.size * 0.6));
   const used = new Uint8Array(W), out = words.map(w => w.s);
   for (const h of good) {
@@ -119,12 +139,17 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
     if (h.same && /^[a-z]/.test(write)) write = h.said.replace(/[.,;:]$/, ''); // already right: keep it as it was written
     out[h.from] = write + tail; for (let j = h.from + 1; j <= h.to; j++) out[j] = ''; log?.push({ ...h, write });
   }
-  return out.filter(Boolean).join(' ').trim() || words.map(w => w.s).join(' ').trim();
+  words.forEach((w, j) => { // years next to a month, or after words such as "in" or "since"
+    if (!w.year) return; const at = (k, by) => { for (k += by; k >= 0 && k < W; k += by) if (out[k]) return out[k]; return ''; }, before = at(j, -1);
+    if (!isMonth(before.split(' ').pop()) && !isMonth(at(j, 1).split(' ')[0]) && !(w.year > 1949 && /^(?:in|since|dated|year|from|till|until)$/i.test(before))) return;
+    const tail = /[.,]$/.exec(w.s)?.[0] || ''; if (flat(w.s) !== String(w.year)) log?.push({ said: w.s, write: String(w.year), cost: 3, term: { key: String(w.year) } }); out[j] = w.year + tail;
+  });
+  return out.filter(Boolean).join(' ').replace(/\b(\d{1,2}(?:st|nd|rd|th)?)[.,] (?=(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)/g, '$1 ').trim() || words.map(w => w.s).join(' ').trim();
 }
 // Returns the text, and what was decided by sound or by the words around it: [what the model wrote, what the app wrote].
-export function read(list, lp, T, V, tokens, { log = [], ...o } = {}) {
-  const plain = choose(find(list, lp, T, V, tokens), { ...o, log }), r = around(plain);
-  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{').map(h => [h.said, h.write]), ...r.guess] };
+export function read(list, lp, T, V, tokens, { log = [], seen, ...o } = {}) {
+  const f = find(list, lp, T, V, tokens); seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain);
+  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{' && !(isMonth(h.write) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess] };
 }
 export function around(text) {
   const guess = []; for (const [say, write, short] of AROUND) text = text.replace(say, (...m) => { const now = write.replace('$1', m[1] ?? ''); if (short && flat(now) !== flat(m[0])) guess.push([m[0].trim(), short]); return now; });
