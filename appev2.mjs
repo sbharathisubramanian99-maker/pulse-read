@@ -1,0 +1,7 @@
+// Runs the app's complete reading step on the raw scores of a model.  node appev.mjs <folder in ev/> <part of 4>
+import fs from 'fs';import {compile,read,flat,SHORTS} from '/home/user/pulse-read/js/terms.js';import * as ck from '/home/user/pulse-read/js/check.js';import {prepare as PP,clearly as CL} from '/home/user/pulse-read/js/suggest.js';import {loadGuide,guided,guarded,plainPath} from '/home/user/pulse-read/js/guide.js';
+const [,,dir,part,file,opt,name]=process.argv,gb=fs.readFileSync(file),G=loadGuide(gb.buffer.slice(gb.byteOffset,gb.byteOffset+gb.length)),O=JSON.parse(opt);const LS=ck.load(fs.readFileSync('/home/user/pulse-read/model/words.txt','utf8')),DR=PP(LS.drugs),SU=(h,n)=>CL(h,n,DR);const tok=JSON.parse(fs.readFileSync('/home/user/pulse-read/model/model.json')).tokens,S=compile(tok),out={};
+fs.readdirSync('ev/'+dir).filter(f=>f.endsWith('.bin')).sort().forEach((f,n)=>{if(n%4!==+part)return;const b=fs.readFileSync(`ev/${dir}/${f}`),x=new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)),T=x.length/512,gp=guarded(plainPath(x,T,512),guided(G,x,T,512,O),tok,ck.level,w=>w.length>2&&SHORTS.has(w),SU),a0=performance.now(),r=read(S,x,T,512,tok,{level:ck.level,...gp});globalThis.ms=(globalThis.ms||0)+performance.now()-a0;globalThis.sec=(globalThis.sec||0)+T/25;out[f.slice(0,-4)]={plain:read([],x,T,512,tok,{path:gp.path}).text,text:r.text,guess:r.guess}});
+fs.writeFileSync(`ev/${name}-app-${part}.json`,JSON.stringify(out));
+
+if(part==0)console.log('ms for each second of speech',(globalThis.ms/globalThis.sec).toFixed(1));

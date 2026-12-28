@@ -1,0 +1,9 @@
+tr/
+txt/
+ev/
+lm/
+ck/
+*.pt
+*.i16
+*.bin
+*.wav
