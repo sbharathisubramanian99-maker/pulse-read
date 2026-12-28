@@ -168,10 +168,11 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
 }
 // Returns the text, and what was decided by sound or by the words around it: [what the model wrote, what the app wrote].
 // path: the piece of each frame as the language guide reads it, check: places where it disagreed about a number or a name.
-export function read(list, lp, T, V, tokens, { log = [], seen, path, check = [], ...o } = {}) {
+// mend(words): repairs for what is no word at all, as [heard, written].
+export function read(list, lp, T, V, tokens, { log = [], seen, path, check = [], mend = () => [], ...o } = {}) {
   const f = find(list, lp, T, V, tokens, 14, path);
-  seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain);
-  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{' && !((isMonth(h.write) || h.term.day) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess, ...check] };
+  seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain), mended = mend(f.words.filter(w => w.s)).filter(([a, b]) => { const was = r.text; r.text = was.replace(new RegExp(`(?<![A-Za-z])${a}(?![A-Za-z])`, 'g'), b); return r.text !== was; });
+  return { text: r.text, guess: [...mended, ...log.filter(h => !h.same && h.write[0] !== '{' && !((isMonth(h.write) || h.term.day) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess, ...check] };
 }
 export function around(text) {
   const guess = []; for (const [say, write, short] of AROUND) text = text.replace(say, (...m) => { const now = write.replace('$1', m[1] ?? ''); if (short && flat(now) !== flat(m[0])) guess.push([m[0].trim(), short]); return now; });

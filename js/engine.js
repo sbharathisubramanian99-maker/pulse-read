@@ -5,9 +5,10 @@ import { compile, read, find, flat, TERMS, SHORT, SHORTS } from './terms.js';
 import { loadGuide, guided, guarded, plainPath } from './guide.js';
 import { load, level } from './check.js';
 import { prepare, closest, clearly } from './suggest.js';
+import { repair } from './repair.js';
 
 const BASE = new URL('../', import.meta.url), CACHE = 'speech-model-v1';
-let session, tokens, terms, guide = null, lists, pool, drugs, own = [], more = [], split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
+let session, tokens, terms, guide = null, lists, pool, real, usual, drugs, own = [], more = [], mine = new Set(), split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
 
 // iPhones can refuse a very large shared memory reservation, so ask for less until one is accepted.
 const Mem = WebAssembly.Memory;
@@ -80,8 +81,9 @@ async function init(o) {
 }
 
 // The doctor's own words are listened for as well, but never drug names: those must not be swapped by sound.
-function learn() { if (tokens) terms = compile(tokens, [...own, ...more].filter(w => w.replace(/[^a-z0-9]/gi, '').length > 2 && !w.split(/[^A-Za-z]+/).some(p => level(p) === 3))); }
+function learn() { mine = new Set([...own, ...more].flatMap(t => t.toLowerCase().split(/[^a-z]+/))); if (tokens) terms = compile(tokens, [...own, ...more].filter(w => w.replace(/[^a-z0-9]/gi, '').length > 2 && !w.split(/[^A-Za-z]+/).some(p => level(p) === 3))); }
 
+const allReal = () => (real ||= [...prepare(lists.first, 0.08), ...prepare(lists.rest)]); // medical words and drug names
 const isShort = w => w.length > 2 && SHORTS.has(w), isSure = (heard, name) => clearly(heard, name, drugs);
 async function transcribe(x) {
   const f = features(x); if (!f.frames) return { text: '', guess: [] };
@@ -96,7 +98,8 @@ async function transcribe(x) {
   }
   r.logits.dispose?.(); r.logits_len.dispose?.();
   const g = guide ? guarded(plainPath(lp, T, V), guided(guide, lp, T, V, { weight: 0.4, bonus: 1 }), tokens, level, isShort, isSure) : {};
-  return read(terms, lp, T, V, tokens, { level, ...g, seen: words => remember(words, lp, T) });
+  const mend = words => repair(words, lp, T, V, tokens, { level: w => level(w) || +mine.has(w.toLowerCase()), pool: allReal(), drugs, plain: () => (usual ||= prepare(lists.plain.filter(w => w.length > 5))) });
+  return read(terms, lp, T, V, tokens, { level, ...g, mend, seen: words => remember(words, lp, T) });
 }
 // The scores of the last few minutes are kept in a compact form, so that a doubtful word can be compared with similar words by its sound.
 let heard = [], kept = 0;
@@ -106,7 +109,7 @@ function remember(words, lp, T) {
 }
 // The words that sound most like a doubtful one: the doctor's own words, drugs, medical words and op note terms. The doctor chooses, the app only suggests.
 function ideas(word, count = 5) {
-  if (!lists || !tokens) return []; pool ||= [...prepare([...TERMS, ...SHORT, ...lists.first], 0.08), ...prepare(lists.rest)];
+  if (!lists || !tokens) return []; pool ||= [...prepare([...TERMS, ...SHORT], 0.08), ...allReal()];
   const k = flat(word), near = closest(word, [...prepare(own, 0.16), ...pool], 40).filter(w => flat(w) !== k), V = tokens.length; if (!near.length || !k) return [];
   for (let r = heard.length - 1; r >= 0; r--) {
     const { words, q, T } = heard[r]; let i = -1, j = 0;

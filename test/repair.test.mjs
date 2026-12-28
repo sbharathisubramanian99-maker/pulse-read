@@ -1,0 +1,20 @@
+import { repair } from '../js/repair.js';
+import { read, compile } from '../js/terms.js';
+import { prepare } from '../js/suggest.js';
+import { load, level, isKnown } from '../js/check.js';
+import { readFileSync } from 'fs';
+let bad = 0; const is = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAILED', name, '\n  got ', JSON.stringify(got), '\n  want', JSON.stringify(want)); } };
+const at = p => new URL('../model/' + p, import.meta.url), { tokens } = JSON.parse(readFileSync(at('model.json'))), V = tokens.length, L = load(readFileSync(at('words.txt'), 'utf8')), drugs = prepare(L.drugs), pool = [...prepare(L.first, 0.08), ...prepare(L.rest)], plain = () => prepare(L.plain.filter(w => w.length > 5));
+// Sound scores as the model would give them for a text: each piece is said for one frame. unsure: pieces that were almost chosen, as [place in the text, piece].
+const cut = t => { const out = []; let s = t.split(' ').map(w => '▁' + w).join(''); while (s) { let best = -1; tokens.forEach((p, v) => { if (v > 3 && s.startsWith(p) && (best < 0 || p.length > tokens[best].length)) best = v; }); if (best < 0) throw new Error('no piece for ' + s); out.push(best); s = s.slice(tokens[best].length); } return out; };
+const scores = (heard, also = []) => { const y = cut(heard), T = y.length * 3 + 2, lp = new Float32Array(T * V).fill(-12); for (let t = 0; t < T; t++) lp[t * V] = -0.02; y.forEach((v, i) => { const o = (i * 3 + 1) * V; lp[o + v] = -0.05; lp[o] = -4; for (const w of also) for (const u of cut(w)) if (u !== v) lp[o + u] = Math.max(lp[o + u], -1.5); }); return [lp, T]; };
+const run = (heard, also) => { const [lp, T] = scores(heard, also); return read(compile(tokens), lp, T, V, tokens, { level, mend: words => repair(words, lp, T, V, tokens, { level, pool, drugs, plain }) }); };
+is('a medical word that is almost right', run('bladder traculated today', ['trabeculated']), { text: 'bladder trabeculated today', guess: [['traculated', 'trabeculated']] });
+is('a drug name keeps its capital letter', run('Mepovacaine was given', ['Mepivacaine']).guess, [['Mepovacaine', 'Mepivacaine']]);
+is('real words are never touched', run('bladder trabeculated today'), { text: 'bladder trabeculated today', guess: [] });
+is('short words stay as heard', run('the bladdr was full', ['bladder']).guess, []);
+is('something else stays as heard', run('the Qormalizor was seen', ['normal']).guess, []);
+is('no op note word where a drug name stands', run('tablet traculated given', ['trabeculated']).guess, []);
+is('an everyday word that is just as close', run('the colostom was given', ['colostrum']).guess, []);
+is('plurals of known words are words', ['granulocytes', 'hyperdensities', 'zzzzzzs', 'traculated'].map(isKnown), [true, true, false, false]);
+console.log(bad ? bad + ' FAILED' : 'all repair tests pass'); process.exit(bad ? 1 : 0);

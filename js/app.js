@@ -68,7 +68,7 @@ function place(raw) {
 // While speaking: the note before the pieces that can still change, those pieces, and the note as the app left it.
 const here = () => [note.value, ...at].join('\u0000'), state = () => ({ text: note.value, at, home, past: [...past], last, guess: cur.guess, heard: cur.heard });
 function back(s) { note.value = s.text; ({ at, home, last } = s); past = [...s.past]; cur.guess = s.guess; cur.heard = s.heard; }
-function put(s) { for (const [a, b] of s.guess || []) { cur.guess = [...new Set([...(cur.guess || []), b])]; if (a && a !== b) cur.heard = { ...cur.heard, [b]: a }; } place(s.text); }
+function put(s) { for (const [a, raw] of s.guess || []) for (const b of new Set([raw, polish(raw).trim()])) { cur.guess = [...new Set([...(cur.guess || []), b])]; if (a && a !== b) cur.heard = { ...cur.heard, [b]: a }; } place(s.text); }
 // What the app heard where it wrote this word.
 const heardAs = word => { const w = word.toLowerCase(); return Object.entries(cur.heard || {}).find(([b]) => b.toLowerCase().split(/[^a-z0-9]+/).join(' ').match(new RegExp(`(^| )${esc(w)}($| )`)))?.[1]; };
 function add(s) { if (live.mark !== here()) { live.base = state(); live.seq = [s]; } else live.seq.push(s); put(s); live.mark = here(); } // after typing or moving the cursor, earlier pieces stay as they are
@@ -252,7 +252,7 @@ const on = {
   guide: m => { facts.guide = m.state; report(); },
   error: m => { fail(m.where, m.message); },
 };
-// The first model is the best one. A phone that already has the earlier one keeps using it until the better one is downloaded.
+// The first model is the best one. A phone that already has an earlier one keeps using it until the better one is downloaded.
 const MODELS = ['model.json', 'model-1.json']; let model = MODELS[0];
 const files = async m => { const i = await (await fetch('model/' + m)).json(); return [i.graph, ...i.parts].map(p => new URL('model/' + p.name, location.href).href); };
 const saved = () => caches.open('speech-model-v1'), stored = async (m = model) => { try { const c = await saved(); for (const f of await files(m)) if (!(await c.match(f))) return false; return true; } catch { return false; } };
@@ -280,7 +280,7 @@ async function start(early) { // early: the model is on the phone, so speaking c
     const n = !isolated ? 1 : cores < 3 ? 2 : keep.get('threads', 0);
     if (n) { const p = boot(n); if (early) { ready = true; $('mic').disabled = false; status(''); } await p; } else await tune();
     $('bar').hidden = true; if (!ready) { ready = true; $('mic').disabled = false; status('Ready.'); } report();
-    if (model === MODELS[0]) saved().then(async c => { const now = await files(MODELS[0]); for (const f of await files(MODELS[1])) if (!now.includes(f)) await c.delete(f); }).catch(() => {}); return true; // the earlier model is not needed any more
+    if (model === MODELS[0]) saved().then(async c => { const now = await files(MODELS[0]); for (const m of MODELS.slice(1)) for (const f of await files(m)) if (!now.includes(f)) await c.delete(f); }).catch(() => {}); return true; // earlier models are not needed any more
   } catch (e) { ready = false; worker?.terminate(); worker = null; if (live) { live.mic?.close(); live = null; idle(); } $('bar').hidden = true; $('mic').hidden = true; $('get').hidden = false; $('get').textContent = 'Try again'; fail('starting', e); }
   report();
 }
@@ -288,7 +288,7 @@ $('better').lastElementChild.onclick = async ({ target: b }) => {
   const t = $('better').firstElementChild, w = new Worker(new URL('./engine.js', import.meta.url), { type: 'module' }); b.disabled = true; t.textContent = 'Downloading…';
   const ok = await new Promise(ok => { w.onerror = () => ok(false); w.onmessage = ({ data: m }) => { if (m.type === 'progress') t.textContent = `Downloading… ${Math.floor((m.done / m.total) * 100)}%. You can go on working.`; else if (m.type === 'saved') ok(true); else if (m.type === 'error') { (facts.errors ||= []).push(`${m.where}: ${m.message}`); ok(false); } }; w.postMessage({ type: 'save', model: MODELS[0] }); });
   w.terminate(); while (live) await wait(500); b.disabled = false; $('better').hidden = ok; t.textContent = 'The download stopped. The earlier model still works.'; b.textContent = 'Try again';
-  if (ok) { ready = false; model = MODELS[0]; if (!(await start())) { model = MODELS[1]; await start(true); $('better').hidden = false; } } report();
+  if (ok) { const before = model; ready = false; model = MODELS[0]; if (!(await start())) { model = before; await start(true); $('better').hidden = false; } } report();
 };
 $('get').onclick = () => { navigator.storage?.persist?.().then(p => { facts.persist = p; report(); }).catch(() => {}); start(); };
 
@@ -316,8 +316,8 @@ for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value 
 // ---- phone check
 LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 10', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
-  if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier'}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 11', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier, ' + model}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
   if (f.again) L.push(`Read again: ${f.again.n} sentences, ${(f.again.ms / f.again.n / 1000).toFixed(1)} s each`); if (f.ends) L.push(`Wait after Stop: ${f.ends.join(', ')} s`);
@@ -336,8 +336,7 @@ navigator.serviceWorker?.addEventListener('controllerchange', () => { let once =
   begins(); form(0); const id = keep.get('open', ''); show(blank()); keep.set('open', id); pinForm(); report();
   if (await db.isLocked().catch(() => false)) gate().then(reopen); else await reopen();
   if (window.tooOld) return; // js/old.js has said what to do
-  if (await stored()) return start(true);
-  if (await stored(MODELS[1])) { model = MODELS[1]; $('better').hidden = false; return start(true); }
+  for (const m of MODELS) if (await stored(m)) { model = m; $('better').hidden = m === MODELS[0]; return start(true); }
   $('mic').hidden = true; $('get').hidden = false; status('The speech model must be downloaded once.', 'Use Wi-Fi. After that it works without internet.');
   if (!isolated && navigator.serviceWorker && !had) { $('get').disabled = true; await wait(9000); $('get').disabled = false; } // the page reloads itself once here to switch on fast mode
 })();

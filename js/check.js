@@ -4,12 +4,13 @@ let common = null, known = null, drugs = null;
 // The lines of words.txt: words common in medical notes (medical, everyday), other words (medical, everyday), drugs (in common use, others).
 export function load(text) {
   const L = text.trim().split('\n').map(l => l.split(' ')); common = new Set([...L[0], ...L[1]]); known = new Set([...common, ...L[2], ...L[3]]); drugs = new Set([...L[4], ...L[5]]);
-  return { first: [...L[4], ...L[0]], rest: [...L[2], ...L[5]], drugs: [...L[4], ...L[5]] }; // for suggestions
+  return { first: [...L[4], ...L[0]], rest: [...L[2], ...L[5]], drugs: [...L[4], ...L[5]], plain: [...L[1], ...L[3]] }; // for suggestions
 }
 const PORTS = new Set([2, 3, 5, 8, 10, 11, 12, 13, 15]); // sizes in mm that ports are made in; "110 mm port" was heard wrongly
 const parts = w => w.toLowerCase().replace(/['’]s$/, '').split(/['’]/).filter(Boolean);
 export const isDrug = w => !!drugs && w.toLowerCase().split(/[^a-z]+/).some(p => drugs.has(p));
-export const isKnown = w => !known || SHORTS.has(w) || parts(w).every(p => known.has(p) || drugs.has(p) || /^[ai]$/.test(p));
+const one = p => (p.length > 5 && /ies$/.test(p) && known.has(p.slice(0, -3) + 'y')) || (p.length > 5 && /[^s]s$/.test(p) && known.has(p.slice(0, -1))); // a plural of a known word
+export const isKnown = w => !known || SHORTS.has(w) || parts(w).every(p => known.has(p) || drugs.has(p) || /^[ai]$/.test(p) || one(p));
 // How strongly a word is protected from being replaced: 3 drug name, 2 short form or common in medical notes, 1 any other real word, 0 not a word.
 export const level = w => !known ? 2 : isDrug(w) ? 3 : SHORTS.has(w) || parts(w).every(p => common.has(p)) ? 2 : isKnown(w) ? 1 : 0;
 // Returns each word to look at once: { word, at, drug, guess }. guesses: what the app chose by sound, so the doctor should confirm it.

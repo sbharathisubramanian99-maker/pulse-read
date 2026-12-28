@@ -22,8 +22,8 @@ export function clearly(heard, name, drugs, most = 0.35) {
 }
 // list: [{ word, key, plus }]. plus puts words that are used more often first. Returns the closest words, best first.
 export const prepare = (words, plus = 0) => words.map(word => ({ word, key: sound(word), plus }));
-export function closest(word, list, count = 4) {
+export function closest(word, list, count = 4, most = 0.5) {
   const k = sound(word), best = []; if (k.length < 3) return [];
-  for (const c of list) { if (Math.abs(c.key.length - k.length) > 5) continue; const d = distance(k, c.key, 0.62 * Math.max(k.length, c.key.length)) / Math.max(k.length, c.key.length); if (d < 0.5) best.push([d - c.plus, c.word]); }
+  for (const c of list) { const n = Math.max(k.length, c.key.length), off = Math.abs(c.key.length - k.length); if (off > 5 || off * 0.45 > most * n) continue; const d = distance(k, c.key, 1.24 * most * n) / n; if (d < most) best.push([d - c.plus, c.word]); }
   return [...new Set(best.sort((x, y) => x[0] - y[0]).map(x => x[1]))].slice(0, count);
 }
