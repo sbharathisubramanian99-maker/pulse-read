@@ -14,7 +14,9 @@ const LINES = [
   'Rectus sheath closed with one zero Vicryl, comma, skin closed with three zero Ethilon, full stop.',
   'Injection ceftriaxone one gram IV twice daily, comma, injection pantoprazole forty milligrams IV once daily, full stop.',
   'Mass measuring five by four centimetres in the right lobe of the liver, full stop.',
-  'Next section. (pause) Go to findings. (pause) Delete that.'];
+  'Next section. (pause) Go to findings. (pause) Delete that.',
+  'Tablet Pantocid forty milligrams once daily, comma, tablet Dolo six fifty thrice daily, comma, review on twelfth January 2027, full stop.',
+  'Hepaticojejunostomy done, comma, haemostasis achieved, comma, abdomen closed in layers over a drain, full stop.'];
 const NAMES = { next: 'Next section', prev: 'Previous section', undo: 'Delete that', stop: 'Stop dictation' };
 const keep = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const HOLD = 'Hold the phone about one hand from your mouth.';
@@ -314,7 +316,7 @@ for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value 
 // ---- phone check
 LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 9', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 10', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
   if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier'}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
@@ -333,6 +335,7 @@ navigator.serviceWorker?.addEventListener('controllerchange', () => { let once =
 (async () => {
   begins(); form(0); const id = keep.get('open', ''); show(blank()); keep.set('open', id); pinForm(); report();
   if (await db.isLocked().catch(() => false)) gate().then(reopen); else await reopen();
+  if (window.tooOld) return; // js/old.js has said what to do
   if (await stored()) return start(true);
   if (await stored(MODELS[1])) { model = MODELS[1]; $('better').hidden = false; return start(true); }
   $('mic').hidden = true; $('get').hidden = false; status('The speech model must be downloaded once.', 'Use Wi-Fi. After that it works without internet.');

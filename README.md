@@ -13,6 +13,7 @@ version: it has not been checked on enough phones to be used for patient records
 | File | Purpose |
 |---|---|
 | `index.html`, `js/app.js` | The screen: note, saved notes, word fixes, templates, the doctor's own words, phone check |
+| `js/old.js` | Tells people with an old browser what to update |
 | `js/note.js`, `js/notes.js`, `js/lock.js` | Templates, their headings and moving between them; saving on the phone; the PIN lock |
 | `js/commands.js` | Spoken punctuation, layout and voice commands |
 | `js/check.js`, `model/words.txt` | Points out doubtful words and every drug name |
