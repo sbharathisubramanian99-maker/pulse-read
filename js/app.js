@@ -31,6 +31,19 @@ function show() {
   $('facts').textContent = L.join('\n');
 }
 
+// ---- the ECG strip: a resting heartbeat, or the strength of your voice while you speak
+const strip = $('trace'), pen = strip.getContext('2d'), BEAT = [0, 0, 0, 0, 0, 6, 10, 6, 0, 0, -8, 62, -22, 0, 0, 0, 4, 13, 17, 12, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+let line = [];
+function draw() {
+  const w = strip.clientWidth, h = strip.clientHeight, d = devicePixelRatio || 1, gap = 5, n = Math.ceil(w / gap) + 1, y = h * 0.44;
+  strip.width = w * d; strip.height = h * d; pen.scale(d, d); pen.strokeStyle = getComputedStyle(strip).color; pen.lineWidth = 2.5; pen.lineJoin = 'round'; pen.beginPath();
+  for (let i = 0; i < n; i++) { const v = line.length ? line[line.length - n + i] || 0 : BEAT[(i + 6) % BEAT.length]; pen.lineTo(i * gap, y - v); }
+  pen.stroke();
+}
+function beat(level) { const v = Math.min(66, level * 520); line.push(0, v * 0.2, -v * 0.15, v, -v * 0.4, 0); if (line.length > 1500) line = line.slice(-800); draw(); }
+function rest() { line = []; draw(); }
+const watch = new ResizeObserver(draw); watch.observe(strip); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+
 // ---- model
 $('load').onclick = () => {
   $('load').hidden = true; $('bar').hidden = false; status('Starting download…');
@@ -43,7 +56,7 @@ const on = {
   progress: m => { $('bar').value = m.done / m.total; status(m.cached ? 'Opening the speech model…' : `Downloading: ${Math.round(m.done / 1e6)} of ${Math.round(m.total / 1e6)} MB`); },
   starting: () => status('Starting the speech engine…'),
   ready: m => { ready = true; facts.ready = m; try { localStorage.setItem('model', '1'); } catch {} $('bar').hidden = true; $('mic').hidden = false; $('sample').disabled = false; document.querySelectorAll('#lines button').forEach(b => (b.disabled = false)); status('Ready. Tap Speak.'); show(); },
-  level: m => { if (live?.ctx) $('mic').style.setProperty('--lv', Math.min(1, m.level * 9)); },
+  level: m => { if (live?.ctx) beat(m.level); },
   text: m => {
     facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms;
     if (m.id === 'sample') { put($('note'), m.text, true); status(`Worked: ${m.audioS.toFixed(1)} s of speech took ${(m.ms / 1000).toFixed(1)} s.`); }
@@ -104,7 +117,7 @@ function stop() {
   release(s); status('Converting…'); s.btn.disabled = true; worker.postMessage({ type: 'stop' });
 }
 function busy(b) { document.querySelectorAll('#lines button,#mic,#sample,[name=mode]').forEach(x => { if (x !== live?.btn) x.disabled = b; }); }
-function idle() { $('mic').textContent = 'Speak'; $('mic').style.setProperty('--lv', 0); document.querySelectorAll('#lines button').forEach(b => (b.textContent = 'Read')); document.querySelectorAll('.on').forEach(b => b.classList.remove('on')); busy(false); $('mic').disabled = false; }
+function idle() { $('mic').textContent = 'Speak'; rest(); document.querySelectorAll('#lines button').forEach(b => (b.textContent = 'Read')); document.querySelectorAll('.on').forEach(b => b.classList.remove('on')); busy(false); $('mic').disabled = false; }
 const toggle = (b, el, line) => (live?.btn === b ? stop() : start(b, el, line));
 $('mic').onclick = () => toggle($('mic'), $('note'), null);
 document.addEventListener('visibilitychange', () => { if (document.hidden && live?.ctx) stop(); });

@@ -1,4 +1,4 @@
-# ShalyaVaani
+# Pulse Read
 
 Voice to text op notes that run on the phone. This is the phone test version: it checks the microphone,
 speed and accuracy on real iPhones and Android phones. It is not for patient records.

@@ -1,26 +1,32 @@
 <!doctype html>
 <html lang="en-IN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#004d4a">
-<title>ShalyaVaani phone test</title><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a0a0e">
+<title>Pulse Read phone test</title><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{color-scheme:light dark;--deep:#004d4a;--bg:light-dark(#fff,#0c1a1a);--ink:light-dark(#10201f,#e9f2f1);--soft:light-dark(#e3f0ee,#143130);--mute:light-dark(#4a5f5d,#a3bab8);--line:light-dark(#bcd3d0,#2c4f4d);--go:light-dark(#00635f,#5fd0c8);--stop:#c8321f}
-*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{background:var(--deep);color:#fff;padding:calc(20px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 28px max(20px,env(safe-area-inset-left));text-align:center}
-h1{margin:0;font-size:32px;line-height:1.1}header p{margin:6px auto 0;max-width:34em;color:#d3eae7}
-main{max-width:760px;margin:auto;padding:24px 20px calc(48px + env(safe-area-inset-bottom))}h2{font-size:22px;line-height:1.2;margin:36px 0 6px}main>p{margin:0 0 14px;color:var(--mute)}
-button{font:inherit;font-weight:600;min-height:48px;padding:10px 20px;border-radius:12px;border:2px solid var(--go);background:none;color:var(--go);cursor:pointer}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid #f2b233;outline-offset:3px}
-#mic{display:block;margin:20px auto 0;width:150px;height:150px;border-radius:50%;border:0;background:#fff;color:var(--deep);font-size:19px;box-shadow:0 0 0 calc(4px + var(--lv,0)*26px) #ffffff38}#mic.on{background:var(--stop);color:#fff}
-#load{background:#fff;color:var(--deep);border:0;margin-top:18px}progress{width:min(100%,360px);height:12px;margin-top:18px;accent-color:#8fe3dc}#status{min-height:1.5em;margin-top:14px;color:#fff;font-weight:500}
-fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}legend{padding:0;margin-bottom:8px;font-weight:600}
-label.m{display:block;border:2px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}label.m:has(:checked){border-color:var(--go);background:var(--soft)}label.m b{display:block}label.m span{color:var(--mute);font-size:15px}.m input{accent-color:var(--go)}
-textarea{width:100%;min-height:170px;margin:14px 0 10px;padding:14px;font:inherit;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);resize:vertical}.row{display:flex;flex-wrap:wrap;gap:10px}
-ol{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}li p{margin:0}li output{grid-column:1/-1;white-space:pre-wrap;color:var(--go);font-weight:500}li output:empty{display:none}li button.on{background:var(--stop);border-color:var(--stop);color:#fff}
-#facts{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:12px;padding:14px;margin:0 0 12px;font:15px/1.5 ui-monospace,Menlo,monospace}footer{color:var(--mute);font-size:15px;margin-top:32px}a{color:var(--go)}
-@media(max-width:430px){fieldset{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){#mic{box-shadow:none}}
+@font-face{font-family:"Red Hat Display";src:url(font/red-hat-display.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a0a0e);--ink:light-dark(#1d1115,#fbeaec);--mute:light-dark(#6b4b52,#d0a5ac);--soft:light-dark(#fff0ef,#2b1218);--line:light-dark(#f0c4c1,#57262f);--fine:light-dark(#fbdedb,#33131a);--bold:light-dark(#f3b3ae,#5a2029);--red:light-dark(#c4122f,#ff8593);--fill:#c4122f}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Red Hat Display",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:500;overflow-x:clip}
+header{text-align:center}.top{padding:calc(20px + env(safe-area-inset-top)) 20px 16px}
+h1{margin:0;font-size:44px;font-weight:900;line-height:1;letter-spacing:-.02em}.top p{margin:8px auto 0;max-width:32em;color:var(--mute)}
+#strip{height:190px;border-block:2px solid var(--bold);background:repeating-linear-gradient(0deg,var(--bold) 0 1px,transparent 1px 40px),repeating-linear-gradient(90deg,var(--bold) 0 1px,transparent 1px 40px),repeating-linear-gradient(0deg,var(--fine) 0 1px,transparent 1px 8px),repeating-linear-gradient(90deg,var(--fine) 0 1px,transparent 1px 8px),var(--bg)}
+#trace{display:block;width:100%;height:100%;color:var(--ink)}
+.act{margin-top:-62px;padding:0 20px;min-height:124px;display:grid;place-items:center}
+main{max-width:760px;margin:auto;padding:20px 20px calc(48px + env(safe-area-inset-bottom))}h2{font-size:24px;font-weight:800;line-height:1.15;margin:40px 0 6px}main>p{margin:0 0 14px;color:var(--mute)}
+button{font:inherit;font-weight:700;min-height:48px;padding:10px 20px;border-radius:999px;border:2px solid var(--red);background:none;color:var(--red);cursor:pointer}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid light-dark(#1d1115,#fff);outline-offset:3px}
+[hidden]{display:none!important}#mic{width:124px;height:124px;padding:0;border:6px solid var(--bg);background:var(--fill);color:#fff;font-size:20px;font-weight:800}#mic.on{background:var(--ink);color:var(--bg);border-radius:28px}
+#load{background:var(--fill);color:#fff;border:6px solid var(--bg);min-height:64px;font-size:18px;padding:12px 26px}progress{width:min(100%,360px);height:16px;accent-color:var(--fill)}#status{min-height:1.5em;margin-top:8px;padding:0 20px;font-weight:700}
+fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}legend{padding:0;margin-bottom:8px;font-weight:800}
+label.m{display:block;border:2px solid var(--line);border-radius:16px;padding:10px 14px;cursor:pointer}label.m:has(:checked){border-color:var(--red);background:var(--soft)}label.m b{display:block;font-weight:800}label.m span{color:var(--mute);font-size:15px}.m input{accent-color:var(--red)}
+textarea{display:block;width:100%;min-height:180px;margin:14px 0 12px;padding:14px;font:inherit;border:2px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);resize:vertical}textarea::placeholder{color:var(--mute);opacity:1}.row{display:flex;flex-wrap:wrap;gap:10px}
+ol{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}li p{margin:0}li output{grid-column:1/-1;white-space:pre-wrap;color:var(--red);font-weight:700}li output:empty{display:none}li button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+#facts{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:16px;padding:14px;margin:0 0 12px;font:15px/1.5 ui-monospace,Menlo,monospace}footer{color:var(--mute);font-size:15px;margin-top:36px}a{color:var(--red)}
+@media(max-width:430px){fieldset{grid-template-columns:1fr}}
 </style></head><body>
-<header><h1>ShalyaVaani</h1><p>Phone test. Your voice is turned into text on this phone and is not sent anywhere.</p>
-<button id="load">Download speech model (154 MB)</button><progress id="bar" max="1" value="0" hidden aria-label="Download progress"></progress><button id="mic" hidden>Speak</button><div id="status" role="status">Use Wi-Fi. This is needed only once.</div></header>
+<header><div class="top"><h1>Pulse Read</h1><p>Phone test. Your voice is turned into text on this phone and is not sent anywhere.</p></div>
+<div id="strip"><canvas id="trace" aria-hidden="true"></canvas></div>
+<div class="act"><button id="load">Download speech model (154 MB)</button><progress id="bar" max="1" value="0" hidden aria-label="Download progress"></progress><button id="mic" hidden>Speak</button></div>
+<div id="status" role="status">Use Wi-Fi. This is needed only once.</div></header>
 <main>
 <fieldset><legend>When should words appear?</legend>
 <label class="m"><b><input type="radio" name="mode" id="m-pause" value="pause" checked> Type on pause</b><span>Each time you stop for breath</span></label>
