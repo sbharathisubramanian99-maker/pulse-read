@@ -37,6 +37,8 @@ const LAP = "(?:the|d|de|dee)[ -]?la[bp]|delab|dlab|dilap";
 const AROUND = [
   [/\b(history of|present(?:ed|s|ing) with|compla(?:ints?|ins|ined|ining) of) (?:lots|lats|laps|lads|las|la|last|lutes|loots|lust|lutz|let'?s|lux)(?= (?:since|for|and|with|due|from|on)\b|[ ]*[.,{]|$)/gi, '$1 LUTS', 'LUTS'],
   [/\b(had|has|having|with|no|severe|moderate|mild) (?:lots|lats|las|la|lets|lutes|loots|lutz)(?= (?:since|for|due)\b|[ ]*[.,{]|$)/gi, '$1 LUTS', 'LUTS'],
+  [/\bZRS\b/g, 'CRS', 'CRS'],
+  [/\bCRSN (?=h[iy]p(?!erth)|h[aeiy]{1,2}p[aei](?:ck?|k|x|q)s?\b|ip[aei]c)/gi, 'CRS and ', 'CRS'],
   [/\b(CRS(?: and| with| plus)?) (?:h[iy]p(?!erth)|ip[aei]c)[a-z]*/gi, '$1 HIPEC', 'HIPEC'],
   [new RegExp(`\\b(plan(?:ned)? for|posted for|underwent|status post|previous) (?:${LAP})\\b(?! (?:chole|append|pads?|sponge|report|test|value))`, 'gi'), '$1 D lap', 'D lap'],
   [new RegExp(`(^|[.,}] *|\\band )(?:${LAP})(?= (?:(?:and|with) (?:biopsy|proceed|staging)|followed by|(?:was |is )?(?:done|performed)|findings)\\b)`, 'gi'), '$1D lap', 'D lap'],

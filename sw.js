@@ -1,5 +1,5 @@
 // Keeps the app working without internet, and stops it sending anything to other websites.
-const VERSION = 'app-6';
+const VERSION = 'app-7';
 const FILES = ['./', 'app.webmanifest', 'icon-192.png', 'js/app.js', 'js/note.js', 'js/notes.js', 'js/lock.js', 'js/commands.js', 'js/capture.js', 'js/mic.js', 'js/engine.js', 'js/audio.js', 'js/terms.js', 'js/check.js', 'js/suggest.js', 'model/model.json', 'model/model-1.json', 'model/words.txt',
   'ort/ort.wasm.min.mjs', 'ort/ort-wasm-simd-threaded.mjs', 'ort/ort-wasm-simd-threaded.wasm', 'samples/sample.wav'];
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
