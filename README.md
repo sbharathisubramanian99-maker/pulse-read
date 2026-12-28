@@ -24,4 +24,4 @@ version: it has not been checked on enough phones to be used for patient records
 
 Tests: run each file in `test/` with `node`.
 
-The speech model is Google's MedASR and has its own terms and use restrictions: see `NOTICE` and `licences/`.
+The speech model is a changed version of Google's MedASR, trained further on Indian speech and practice op notes. It has its own terms and use restrictions: see `NOTICE` and `licences/`.

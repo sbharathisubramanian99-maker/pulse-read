@@ -43,7 +43,7 @@ const AROUND = [
   [new RegExp(`\\b(plan(?:ned)? for|posted for|underwent|status post|previous) (?:${LAP})\\b(?! (?:chole|append|pads?|sponge|report|test|value))`, 'gi'), '$1 D lap', 'D lap'],
   [new RegExp(`(^|[.,}] *|\\band )(?:${LAP})(?= (?:(?:and|with) (?:biopsy|proceed|staging)|followed by|(?:was |is )?(?:done|performed)|findings)\\b)`, 'gi'), '$1D lap', 'D lap'],
   [new RegExp(`(^|[.,}] *|\\band )(?:${LAP})(?= (?:show(?:s|ed|ing)|revealed)\\b[^.{]*(?:nodul|perito|ascit|deposit|metast|\\bmets|oment|adhes|disease|free fluid))`, 'gi'), '$1D lap', 'D lap'],
-  [/\bh[aeiy]{1,2}p[aei](?:ck?|k|x|q)s?\b(?! ?ct)/gi, 'HIPEC', 'HIPEC'],
+  [/(?<!\b(?:tablets?|tab|injection|inj|capsules?|cap)[.,]? )\bh[aeiy]{1,2}p[aei](?:ck?|k|x|q)s?\b(?! ?ct| \d)/gi, 'HIPEC', 'HIPEC'],
   [/\bPCD\b(?=[^.{]*\b(?:show(?:s|ed|ing)?|uptake|avid|metabolic|SUV|scan)\b)/g, 'PET CT', 'PET CT'],
   [/(?<=\b(?:CT|MRI|scan|biopsy|scopy|endoscopy|echo|FNAC|USG|surgery|lap|MRCP|ERCP|X-ray|procedure|chemotherapy|HPE|IHC)[.,]? )then (?=outside\b)/gi, 'done '],
   [/\band BM(?= (?:for|from|since|till|until|overnight|status)\b)/g, 'NBM', 'NBM'],
@@ -69,10 +69,22 @@ export function compile(tokens, extra = [], only = false) {
   if (only) return list;
   for (const [m, L] of Object.entries(MONTH)) for (const f of [m, ...L]) { list.push(build(m, f)); list.push(build('in ' + m, 'in' + f)); }
   for (const c of SPOKEN) { list.push(build(`{${c}}`, `{${c}}`)); list.push(build(`{${c}}`, c)); }
+  ORDINAL.forEach((w, i) => { for (const f of [w, nth(i + 1)]) for (const [a, b] of [['', ''], ['on ', 'on']]) list.push({ ...build(a + nth(i + 1), b + f), day: true }); });
   return list;
 }
+// Days of a date, "3rd" or "on third". They are only looked for next to a month.
+const ORDINAL = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' '); for (let i = 1; i < 10; i++) ORDINAL.push('twenty ' + ORDINAL[i - 1]); ORDINAL.push('thirtieth', 'thirty first');
+const nth = n => n + (n % 10 > 3 || !(n % 10) || (n > 10 && n < 14) ? 'th' : ['st', 'nd', 'rd'][n % 10 - 1]);
 const isMonth = w => /^(?:in ?)?(?:January|February|March|April|May|June|July|August|September|October|November|December)[.,]?$/.test(w || ''), lone = w => /^(?:in )?(?:March|May)$/.test(w);
 export const flat = t => US.reduce((a, [x, y]) => a.replace(x, y), t.toLowerCase()).replace(/[^a-z0-9]/g, '');
+// A word that stands where a drug name stands ("tablet X", "X 6.25", "X 40 mg") is never turned into an op note term, even when the drug is not in the list.
+const FORM = /^(?:tablets?|tab|injections?|inj|capsules?|cap|syrup|syp|ointment|cream|gel|drops?|infusion|suspension|nebuli[sz]ation|neb)[.,]?$/i, DOSE = /^\d+(?:[.,/]\d+)*(?:mg|mcg|g|gm|ml|iu|units?)?[.,]?$/i, UNIT = /^(?:mg|mcg|g|gm|grams?|ml|iu|units?|tablets?|tab|capsules?|cap|injections?|inj|syrup|cream|gel|ointment|drops?|suspension|sr|xl|cr|od|bd|tds|once|twice|thrice|daily|iv|im|sc)\b/i;
+const VALUE = /^(?:GCS|BMI|LVEF|PSA|CEA|AFP|LDH|TSH|INR|HbA1c|CA .*|ECOG|BIRADS|TIRADS|PIRADS|POD|ESR|CRP|PTH)$/, BUILT = new Set([...TERMS, ...SHORT]);
+const drugPlace = (h, words) => { const at = k => words[k]?.s || '', next = at(h.to + 1); return FORM.test(at(h.from - 1)) || (DOSE.test(next) && !/^(?:EBL|blood loss)$/.test(h.term.write) && (UNIT.test(at(h.to + 2)) || /[a-z]/i.test(next) || (/\d[.]\d/.test(next) && !VALUE.test(h.term.write)))); };
+// Short forms that are said as a word. All others are said letter by letter, so the model must have heard letters: two capitals, or a start that no word has ("Cbrath" for CBD).
+const SPOKEN_FORM = new Set('HIPEC LUTS TEP TAPP IPOM MIPH LAR ULAR GIST BIRADS TIRADS PIRADS TRUS RIRS RARP CABG FESS TURP TURBT VATS LEEP LLETZ LIMA ECMO ECOG TLIF SICS PCOS PCOD NACT AIDS'.split(' '));
+const letters = h => /^[A-Z]{2,}$/.test(h.term.write) && !SPOKEN_FORM.has(h.term.write);
+const spelled = said => (said.match(/[A-Z]/g) || []).length > 1 || /(?:^| )(?![bcfgps]l|[bcdfgpt]r|[cgpstw]h|kn|gn|ps|pn|s[ckmnpqtw]|[dt]w|wr|rh)[b-df-hj-np-tv-xz]{2}/i.test(said);
 const KEEP = /^(left|right|bilateral|no|not|nil|without|.*\d.*)$/i; // words that must never be replaced by a different one
 
 // lp: log probabilities, T frames of V pieces. Pieces 0 to 3 are silent. Returns the words as the model
@@ -97,6 +109,7 @@ export function find(list, lp, T, V, tokens, limit = 14) {
   const opens = new Int32Array(T).fill(-1), ends = new Int32Array(T).fill(-1), X = -1e9, dead = -limit;
   words.forEach((w, j) => { for (let t = j ? words[j - 1].z + 1 : 0; t <= w.a; t++) opens[t] = j; ends[j + 1 < W ? words[j + 1].a - 1 : T - 1] = j; });
   for (const term of list) {
+    if (term.day && !hits.some(h => isMonth(h.term.write))) continue;
     const { n, arcs, into } = term, A = arcs.length, f8 = k => new Float64Array(k), i4 = k => new Int32Array(k);
     let [b, nb, a, na, fb, gb, fa, ga] = (term.mem ||= [f8(n + 1), f8(n + 1), f8(A), f8(A), i4(n + 1), i4(n + 1), i4(A), i4(A)]), alive = false; b.fill(X); a.fill(X);
     for (let t = 0; t < T; t++) {
@@ -129,6 +142,8 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
     const date = isMonth(h.term.write) && (words[h.to + 1]?.year || words[h.from - 1]?.year); // a month next to a year is hardly ever anything else
     if (isMonth(h.term.write) && !date) limit = Math.min(limit, 4); if (h.term.write[0] !== '{' && said.replace(/[^a-z]/gi, '').length < (date ? 1 : 2)) limit = -1;
     if (L.includes(3) || (lone(h.term.write) && !date)) limit = -1; else if (near) limit = part; else if (date) limit = lone(h.term.write) ? 4 : 9; else if (!L.includes(0)) limit = Math.min(limit, L.includes(2) ? common : rare); // drug names are never replaced, and real words only when the sound is very close
+    if (h.term.day) { const next = h.to + 1; limit = !(isMonth(words[next]?.s) || all.some(o => o.from === next && o.cost <= 9 && isMonth(o.term.write))) ? -1 : L.includes(0) ? 9 : 2; }
+    if (!same && BUILT.has(h.term.write) && (drugPlace(h, words) || (letters(h) && !spelled(said)))) limit = -1; else if (!same && h.term.size < 5 && SPOKEN_FORM.has(h.term.write) && h.term.write !== 'LUTS' && !spelled(said)) limit = Math.min(limit, 3);
     return { ...h, said, same, full, limit, date, kept: list.some(w => KEEP.test(w.replace(/[^\w]/g, ''))) };
   });
   const good = hits.filter(h => !(lone(h.term.write) && !h.date) && (h.full || h.term.write[0] !== '{') && (h.same || (h.cost <= h.limit && !h.kept))
@@ -139,6 +154,7 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
     let free = true; for (let j = h.from; j <= h.to; j++) if (used[j]) free = false; if (!free) continue;
     used.fill(1, h.from, h.to + 1); const tail = /[{}]/.test(h.term.write) || /^(?:[A-Z]\.){2,}$/.test(h.said) ? '' : /[.,;:]$/.exec(h.said)?.[0] || ''; let write = h.term.write;
     if (h.same && /^[a-z]/.test(write)) write = h.said.replace(/[.,;:]$/, ''); // already right: keep it as it was written
+    if (flat(h.said) === h.term.key + 's' && !/s$/i.test(write)) write += 's'; // lymph nodes, X-rays
     out[h.from] = write + tail; for (let j = h.from + 1; j <= h.to; j++) out[j] = ''; log?.push({ ...h, write });
   }
   words.forEach((w, j) => { // years next to a month, or after words such as "in" or "since"
@@ -151,7 +167,7 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
 // Returns the text, and what was decided by sound or by the words around it: [what the model wrote, what the app wrote].
 export function read(list, lp, T, V, tokens, { log = [], seen, ...o } = {}) {
   const f = find(list, lp, T, V, tokens); seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain);
-  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{' && !(isMonth(h.write) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess] };
+  return { text: r.text, guess: [...log.filter(h => !h.same && h.write[0] !== '{' && !((isMonth(h.write) || h.term.day) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess] };
 }
 export function around(text) {
   const guess = []; for (const [say, write, short] of AROUND) text = text.replace(say, (...m) => { const now = write.replace('$1', m[1] ?? ''); if (short && flat(now) !== flat(m[0])) guess.push([m[0].trim(), short]); return now; });

@@ -1,9 +1,15 @@
 HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms
 
-The files in model/ are Google's MedASR speech model. They were converted to ONNX and reduced to
-8 bits by the sherpa-onnx project (csukuangfj/sherpa-onnx-medasr-ctc-en-int8-2025-12-25). This project
-modified the files: the weights were moved out of the ONNX file and split into parts for download.
-The values of the weights were not changed.
+The files in model/ are a MODIFIED version of Google's MedASR speech model. The sherpa-onnx project converted
+MedASR to ONNX and reduced it to 8 bits (csukuangfj/sherpa-onnx-medasr-ctc-en-int8-2025-12-25). This project then
+changed the values of the weights by further training on Indian speech and op note dictation, reduced them to
+8 bits again, moved them out of the ONNX file and split them into parts for download. Google did not make,
+check or approve this changed version. The recordings used for the training were:
+- Eka Medical ASR evaluation dataset, ekacare/eka-medical-asr-evaluation-dataset, MIT licence. Speakers kept
+  for testing were left out of the training.
+- Mozilla Common Voice, clips with an Indian English accent, CC0.
+- Practice sentences spoken by the Piper computer voices, which were made from the CMU ARCTIC, VCTK
+  (CC BY 4.0) and LibriTTS-R (CC BY 4.0) recordings. Some of the sentences come from mtsamples.com.
 Anyone who uses or shares these files must follow the use restrictions in section 3.2 of those
 terms. Copies are in licences/HAI-DEF-TERMS.md and licences/HAI-DEF-PROHIBITED-USE.md.
 

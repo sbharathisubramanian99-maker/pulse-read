@@ -78,7 +78,10 @@ export function append(text, item) {
 
 const UK = { anesthesia: 'anaesthesia', anesthetist: 'anaesthetist', anesthetic: 'anaesthetic', hemostasis: 'haemostasis', hemorrhage: 'haemorrhage', hematoma: 'haematoma', hemoglobin: 'haemoglobin', edema: 'oedema', edematous: 'oedematous', cesarean: 'caesarean', esophagus: 'oesophagus', esophageal: 'oesophageal', tumor: 'tumour', anemia: 'anaemia', diarrhea: 'diarrhoea', appendectomy: 'appendicectomy', ischemia: 'ischaemia', ischemic: 'ischaemic', feces: 'faeces', fecal: 'faecal', liter: 'litre', centimeter: 'centimetre', millimeter: 'millimetre', color: 'colour', vickryl: 'Vicryl' };
 const SUTURE = 'vicryl|prolene|ethilon|monocryl|mersilk|silk|pds|nylon|catgut|chromic';
+const NUMBER = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
 export function polish(t) {
+  t = t.replace(/\b(injection|tablet|syrup)(?=[a-z]{4})/gi, '$1 ').replace(/\b(\d{1,2})o(st|nd|rd|th)\b/g, '$1$2').replace(/\b(\d{1,3})[ -]?y(?:ea?|a)rs?[ -]old\b/gi, '$1 year old')
+    .replace(new RegExp(`\\b(${NUMBER.join('|')})(?= (?:hours?|days?|weeks?|months?|years?|minutes?|cycles?|fractions?|units?|cm|mm|ml|litres?|liters?|mg|g|kg)\\b)`, 'gi'), w => NUMBER.indexOf(w.toLowerCase()) + 1);
   return t.replace(/[A-Za-z]+/g, w => { const u = UK[w.toLowerCase()]; return !u ? w : w[0] === w[0].toUpperCase() ? u[0].toUpperCase() + u.slice(1) : u; })
     .replace(/(\d)\s*x\s*(?=\d)/g, '$1 × ').replace(new RegExp(`\\b([1-9])[ -]?0 (?=(?:${SUTURE})\\b)`, 'gi'), '$1-0 ');
 }
