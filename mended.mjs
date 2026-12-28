@@ -1,0 +1,3 @@
+// Every repair, and whether the written word was really said.  node mended.mjs <name with> <name without> <parts>
+import fs from 'fs';const [,,b,a,N]=process.argv,get=n=>Object.assign({},...[...Array(+N).keys()].map(k=>JSON.parse(fs.readFileSync(`ev/${n}-full-${k}.json`)))),A=get(a),B=get(b),norm=t=>t.toLowerCase().replace(/anaesth/g,'anesth').replace(/haem/g,'hem').replace(/[^a-z ]/g,' ');let y=0,n=0;
+for(const k in B)for(const g of B[k].guess)if(!A[k].guess.some(h=>h.join()===g.join())){const ok=(' '+norm(B[k].ref||'')+' ').includes(' '+norm(g[1]).trim()+' ');ok?y++:n++;console.log(ok?'right':'WRONG',g[0],'->',g[1],ok?'':'| said: '+(B[k].ref||'?').slice(0,120).replace(/\n/g,' '))}console.log(y,'right',n,'wrong')

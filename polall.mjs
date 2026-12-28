@@ -1,0 +1,6 @@
+import fs from 'fs';import {polish} from '/home/user/pulse-read/js/commands.js';import {load,isKnown,isDrug} from '/home/user/pulse-read/js/check.js';import {british} from '/home/user/pulse-read/js/british.js';load(fs.readFileSync('/home/user/pulse-read/model/words.txt','utf8'));
+const C={};const see=t=>{if(typeof t!=="string")return;for(const w of t.match(/[A-Za-z]+/g)||[]){if(isDrug(w))continue;const u=british(w,isKnown);if(u!==w)C[w.toLowerCase()+'>'+u.toLowerCase()]=(C[w.toLowerCase()+'>'+u.toLowerCase()]||0)+1}};
+for(const f of fs.readdirSync('ev').filter(f=>/-full-\d.json$/.test(f)))for(const v of Object.values(JSON.parse(fs.readFileSync('ev/'+f))))see(v.text);see(fs.readFileSync('lm/tpl.txt','utf8'));const t=fs.readFileSync('lm/text.txt','utf8');see(t.slice(0,12e6));
+const L=Object.entries(C).sort((a,b)=>b[1]-a[1]);console.log(L.length,L.map(([k,n])=>k+' '+n).join(', ').slice(0,3800));
+// American spellings that stay because the British form is unknown
+const S={};for(const w of t.slice(0,12e6).match(/[a-z]{6,}/g)){if(isDrug(w))continue;const u=british(w,()=>true);if(u!==w&&!isKnown(u))S[w+'>'+u]=(S[w+'>'+u]||0)+1}console.log('\nstay:',Object.entries(S).sort((a,b)=>b[1]-a[1]).slice(0,60).map(x=>x.join(' ')).join(', '));

@@ -25,13 +25,18 @@ it the scripts create `tr/` (practice speech), `txt/` (texts), `ev/` (saved scor
 2. Practice sentences: `gen.py` (first set) and `gen2.py` (operative terms, brand names, exam text; needs `eka_txt.py` first).
    `synth.py`, `synth2.py`, `synth2b.py` read them aloud with the computer voices.
 3. `targets.py`, then `targets2.py <sets>`: match words and sound, keep the way the model writes. `CK=<model>` uses a trained model for it.
-4. `train.py a 750 ...`, `train.py b 1500 8e-5 ck/a-250.pt`, then `train2.py c 3000 8e-5 ck/b-1500.pt`.
+4. `train.py a 750 ...`, `train.py b 1500 8e-5 ck/a-250.pt` (published as `p2`), then `train2.py c 3000 8e-5 ck/b-1500.pt`
+   (published as `p3`). The full-size weights are not kept here; the published 8-bit file scores the same.
 5. `evalm.py <model> <share of the new weights> tu,tucut` compares models on the tuning speakers. Look at the exam speakers
    (`te`, `tecut`, `tenoise`, `cv`) only once, for the chosen model. `heldt.py` makes a test of words that were never practised.
 6. `export.py` and `mk8.py` write the 8-bit model, `pack.py <file> <folder> <prefix>` cuts it into parts and writes `model.json`.
 7. Language guide: `pmc.py` (case reports), `lmtext.py`, `lmtpl.py`, `lmbuild.py 6 900000 <name> lm/text2.txt`. Compare with
    `scores.py`, `lmev.mjs`, `lmscore.py`, `newdrug.mjs`, `wrongdrug.mjs`.
-8. App tests in a browser (Playwright): `ui.js`, `tpl.js`, `pin.js`, `slowui.js`, `upd.js`, `upg2.js`, `heardui.js`, `oldtest.js`.
+8. The complete app on saved recordings: `dumpreal.py <file.onnx> <folder> <part> <parts>` keeps the model's raw output,
+   `fullreal.mjs` runs every step of the app on it (`app.mjs`), `cmpset.mjs <a> <b> <parts>` and `cmp.mjs` compare two runs,
+   `appscore2.mjs <a> <b>` scores short forms, dates and slow speech. `final_c.sh`, `exam_c.sh` and `app_c.sh` show the order used
+   for the second round. `polall.mjs` lists every spelling change made in large texts.
+9. App tests in a browser (Playwright): `ui.js`, `tpl.js`, `pin.js`, `slowui.js`, `upd.js`, `upg2.js`, `heardui.js`, `oldtest.js`.
 
 `more/` holds the hand-made lists of operative terms and drug names, `lines/` the test sentences and the added pronunciations.
 

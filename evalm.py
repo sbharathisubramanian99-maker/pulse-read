@@ -86,6 +86,11 @@ for w in which:
         from data import hum; W=[]
         for _ in range(80): x=hum(R,int(16000*R.uniform(.6,4))); W.append((x/(np.abs(x).max()+1e-6)*10**(-R.uniform(8,45)/20)).astype("float32"))
         H=run(W); print("rooms without speech: wrote something in %d of %d"%(sum(bool(h.strip(" .")) for h in H),len(H)),[h for h in H if h.strip(" .")][:8]); out[w]=H
+    elif w=="held": # words kept out of the practice, and words of the second round, read by voices that were never used
+        J=json.load(open("held-list.json")); H=run([np.fromfile(f"held/{i}.f32","float32") for i in range(len(J))]); out[w]=[[j["g"],j["say"],h] for j,h in zip(J,H)]
+        for g in ("never","practised"):
+            for alone in (True,False):
+                q=[(j,h) for j,h in zip(J,H) if j["g"]==g and (j["say"]==j["w"])==alone]; n=sum(nz(j["w"]) in words(h) for j,h in q); print("words %-9s %-11s %3d of %d right (%.0f%%)"%(g,"alone" if alone else "in a phrase",n,len(q),100*n/len(q)),flush=True)
     elif w=="cv":
         S=Set(["cv-3"]); old={r["sp"] for n in ("cv-1","cv-2") for r in json.load(open(f"tr/{n}.t.json"))}; q=[r for r in S.R if r["sp"] not in old and r["n"]>16000*2]; R.shuffle(q); q=q[:320]; H=run([np.pad(S.wav(r),2400) for r in q]); score("general English",H,[r["text"] for r in q]); out[w]=[[r["text"],h] for r,h in zip(q,H)]
     else: # lines of the computer voices
