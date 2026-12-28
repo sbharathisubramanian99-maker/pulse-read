@@ -8,4 +8,9 @@ Anyone who uses or shares these files must follow the use restrictions in sectio
 terms. Copies are in licences/HAI-DEF-TERMS.md and licences/HAI-DEF-PROHIBITED-USE.md.
 
 ort/ is ONNX Runtime Web by Microsoft, MIT licence (licences/onnxruntime-LICENSE.txt).
-font/ is Red Hat Display, SIL Open Font Licence (licences/red-hat-display-OFL.txt).
+
+model/words.txt holds the words used to point out doubtful ones. The English words are from SCOWL
+(licences/SCOWL-Copyright.txt). Medical words were collected from public sample reports (mtsamples.com).
+Drug names are from RxNorm: this product uses publicly available data courtesy of the U.S. National
+Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services;
+NLM is not responsible for the product and does not endorse or recommend this or any other product.

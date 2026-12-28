@@ -1,134 +1,212 @@
 import { parse, append, polish } from './commands.js';
-const $ = id => document.getElementById(id), LINES = [
+import { HEADINGS, template, go, step, begin, section, title, write } from './note.js';
+import { load, doubts, isDrug, isKnown } from './check.js';
+import { listen } from './capture.js';
+import * as db from './notes.js';
+
+const $ = id => document.getElementById(id), note = $('note'), wait = ms => new Promise(r => setTimeout(r, ms)), el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, more);
+const LINES = [
   'The patient was placed in supine position, comma, under general anaesthesia, full stop.',
   'Parts painted and draped, full stop, new line, a ten millimetre umbilical port was inserted, full stop.',
-  'Sigmoid colon was healthy, full stop. Post operative period uneventful, full stop.',
+  'PET CT done outside shows no residual disease, full stop. Sigmoid colon was healthy, full stop.',
   'Rectus sheath closed with one zero Vicryl, comma, skin closed with three zero Ethilon, full stop.',
   'Injection ceftriaxone one gram IV twice daily, comma, injection pantoprazole forty milligrams IV once daily, full stop.',
   'Mass measuring five by four centimetres in the right lobe of the liver, full stop.',
   'Next section. (pause) Go to findings. (pause) Delete that.'];
-const HEADINGS = ['Findings', 'Procedure'], NAMES = { next: 'Next section', prev: 'Previous section', undo: 'Delete that', stop: 'Stop dictation' };
-let worker, ready = false, live = null, run = 0, facts = { result: [] };
-
-// ---- phone set-up: the service worker makes offline use and faster processing possible
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(e => (facts.sw = String(e.message)));
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    let done = true; try { done = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', '1'); } catch {}
-    if (!self.crossOriginIsolated && !worker && !done) location.reload();
-  });
-}
-const status = t => ($('status').textContent = t);
-function fail(where, e) { const m = where + ': ' + (e?.message || e); (facts.errors ||= []).push(m); status('Problem. ' + m); show(); }
+const NAMES = { next: 'Next section', prev: 'Previous section', undo: 'Delete that', stop: 'Stop dictation' };
+const keep = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const HOLD = 'Hold the phone about one hand from your mouth.';
+const status = (t, tip = '') => { $('status').textContent = t; $('tip').textContent = tip; $('tip').hidden = !tip; };
+const isolated = !!self.crossOriginIsolated, cores = navigator.hardwareConcurrency || 2, facts = { result: [], waits: [] };
+function fail(where, e) { const m = `${where}: ${e?.message || e}`; (facts.errors ||= []).push(m); status('Something went wrong. ' + m); report(); }
 addEventListener('error', e => fail('page', e.message)); addEventListener('unhandledrejection', e => fail('page', e.reason));
 
-function show() {
-  const f = facts, r = f.ready, L = ['Phone: ' + navigator.userAgent, `Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${navigator.hardwareConcurrency} | fast mode: ${!!self.crossOriginIsolated} | saved storage: ${f.persist ?? '-'}`];
-  if (r) L.push(`Model: ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB`);
-  if (f.rate) L.push(`Microphone: ${f.rate} Hz`);
-  if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time)`);
-  f.result.forEach((x, i) => x && L.push(`Line ${i + 1}: ${x}`)); (f.errors || []).forEach(e => L.push('Error: ' + e));
-  $('facts').textContent = L.join('\n');
+// ---- the note: its text, where the next words go, undo and saving
+let cur, home = 0, mine = keep.get('mine', []), at = [0, 0], past = [], last = ['', [0, 0]], burst = false, timer = 0, fixes = keep.get('fixes', []);
+const blank = () => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: '', made: Date.now(), changed: Date.now(), copied: false });
+const snap = () => { past.push(last); if (past.length > 100) past.shift(); };
+function set(text, a, quiet) {
+  note.value = text; at = [a, a]; home = a; last = [text, at]; burst = false;
+  const part = a / (text.length || 1); note.scrollTop = part > 0.95 ? note.scrollHeight : note.scrollHeight * part - note.clientHeight / 2; if (!quiet) changed(); buttons();
+}
+function buttons() { const empty = !note.value.trim(); $('heads').hidden = !empty; for (const id of ['fix', 'copy']) $(id).hidden = empty; $('share').hidden = empty || !navigator.share; $('undo').hidden = empty && !past.length; $('undo').disabled = !past.length; look(); }
+// Words to look at: ones that are not real words, and every drug name.
+function look() {
+  const L = doubts(note.value, [...mine, ...fixes.map(f => f.to)], cur?.fine), p = el('p'); $('look').hidden = !L.length;
+  p.append('Check:', ...L.map(d => el('button', d.word, { onclick: () => openFix(d.word, [d.at, d.at + d.word.length], true) }))); $('look').replaceChildren(p);
+}
+fetch('model/words.txt').then(r => r.text()).then(t => { load(t); look(); }).catch(() => {});
+function changed() { cur.text = note.value; cur.changed = Date.now(); cur.copied = false; clearTimeout(timer); timer = setTimeout(save, 400); }
+async function save() {
+  clearTimeout(timer); if (!timer) return; timer = 0; const n = { ...cur }; if (!cur.saved && (!n.text.trim() || n.text === template())) return; cur.saved = n.saved = true;
+  try { await db.put(n); } catch (e) { fail('saving', e); status('This note could not be saved on the phone. Please copy it now.'); }
+}
+function show(n) { cur = n; past = []; keep.set('open', n.id); set(n.text, begin(n.text), true); }
+function undo() { const p = past.pop(); if (p) set(p[0], p[1][0]); }
+const caret = () => { if (document.activeElement === note) { at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; } };
+document.addEventListener('selectionchange', caret); for (const e of ['select', 'keyup', 'click']) note.addEventListener(e, caret);
+note.addEventListener('input', () => { if (!burst) { snap(); burst = true; } at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; changed(); buttons(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(true); save(); renew(); } }); addEventListener('pagehide', save);
+
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), mend = t => fixes.reduce((a, f) => a.replace(new RegExp(`(^|[^\\p{L}\\d])${esc(f.from)}(?![\\p{L}\\d])`, 'giu'), (_, b) => b + f.to), t);
+// Puts one piece of recognised speech into the note, at the place the user chose.
+function place(raw) {
+  for (const x of parse(raw, HEADINGS)) {
+    if (x.c === 'undo') { undo(); continue; } if (x.c === 'stop') { stop(); continue; }
+    const v = note.value, to = x.c === 'next' ? step(v, at[0], 1) : x.c === 'prev' ? step(v, at[0], -1) : x.c?.startsWith('go:') ? go(v, x.c.slice(3)) : null;
+    if (to) { snap(); set(to.text, to.at); where(); continue; } if (x.c === 'prev') continue;
+    if (x.t || /^(line|para|point|next)$/.test(x.c)) snap();
+    const r = write(v, at[0], at[1], x.t ? { t: mend(polish(x.t)) } : x.c === 'next' ? { c: 'para' } : x); set(r.text, r.at);
+  }
+}
+const spoken = raws => raws.flatMap(r => parse(r, HEADINGS)).reduce((a, x) => (NAMES[x.c] || x.c?.startsWith('go:') ? `${a}${a ? ' ' : ''}→ ${NAMES[x.c] || 'Go to ' + x.c.slice(3)}` : append(a, x.t ? { t: mend(polish(x.t)) } : x)), '');
+function where() {
+  if (!live || live.line !== null) return; const h = section(note.value, at[0]), pick = note.value.slice(...at).trim();
+  status('Listening…', pick ? `Your words will replace “${pick.slice(0, 40)}”.` : h ? `Writing in: ${h}` : live.mode === 'pause' ? 'Words appear when you pause.' : 'Words appear after you tap Stop.');
 }
 
-// ---- the ECG strip: a resting heartbeat, or the strength of your voice while you speak
-const strip = $('trace'), pen = strip.getContext('2d'), BEAT = [0, 0, 0, 0, 0, 6, 10, 6, 0, 0, -8, 62, -22, 0, 0, 0, 4, 13, 17, 12, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-let line = [];
-function draw() {
-  const w = strip.clientWidth, h = strip.clientHeight, d = devicePixelRatio || 1, gap = 5, n = Math.ceil(w / gap) + 1, y = h * 0.44;
-  strip.width = w * d; strip.height = h * d; pen.scale(d, d); pen.strokeStyle = getComputedStyle(strip).color; pen.lineWidth = 2.5; pen.lineJoin = 'round'; pen.beginPath();
-  for (let i = 0; i < n; i++) { const v = line.length ? line[line.length - n + i] || 0 : BEAT[(i + 6) % BEAT.length]; pen.lineTo(i * gap, y - v); }
-  pen.stroke();
-}
-function beat(level) { const v = Math.min(66, level * 520); line.push(0, v * 0.2, -v * 0.15, v, -v * 0.4, 0); if (line.length > 1500) line = line.slice(-800); draw(); }
-function rest() { line = []; draw(); }
-const watch = new ResizeObserver(draw); watch.observe(strip); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+$('undo').onclick = undo;
+$('heads').onclick = () => { snap(); const t = template(); set(t, begin(t)); status('Headings added.', 'Say “next section” or “go to findings” to move.'); };
+$('new').onclick = async () => { await save(); show(blank()); status('New note.'); };
+const copied = async () => { cur.copied = true; timer ||= 1; await save(); };
+async function copy(text, btn) { const was = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = was), 1800); return true; } catch { return false; } }
+$('copy').onclick = async () => { if (await copy(note.value, $('copy'))) copied(); else { note.focus(); note.select(); status('Text selected. Now tap Copy on your phone’s menu.'); } };
+$('share').onclick = async () => { try { await navigator.share({ text: note.value }); copied(); } catch (e) { if (e.name !== 'AbortError') status('Sharing did not work. Use Copy instead.'); } };
 
-// ---- model
-$('load').onclick = () => {
-  $('load').hidden = true; $('bar').hidden = false; status('Starting download…');
-  navigator.storage?.persist?.().then(p => { facts.persist = p; show(); }).catch(() => {});
-  worker = new Worker(new URL('./engine.js', import.meta.url), { type: 'module' });
-  worker.onerror = e => fail('engine', e.message || 'could not start'); worker.onmessage = ({ data }) => on[data.type]?.(data);
-  worker.postMessage({ type: 'init' });
+// ---- saved notes
+let dropped = null; const when = t => new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+async function fill() {
+  let L = []; try { L = (await db.all()).filter(n => n.text.trim()); } catch (e) { fail('notes', e); }
+  for (const n of await db.all().catch(() => [])) if (!n.text.trim() && n.id !== cur.id) db.remove(n.id);
+  const q = $('find').value.trim().toLowerCase(); $('find').hidden = L.length < 6 && !q; const hit = L.filter(n => n.text.toLowerCase().includes(q));
+  $('saved').replaceChildren(...hit.map(n => {
+    const li = el('li'), b = el('button', '', { className: 'open' }), d = el('button', 'Delete'); b.append(el('b', title(n.text)), el('span', `${when(n.changed)} · ${n.copied ? 'Copied' : 'Not copied yet'}`));
+    b.onclick = async () => { await save(); show((await db.get(n.id)) || n); $('notes').close(); status('Note opened.'); };
+    d.setAttribute('aria-label', 'Delete ' + title(n.text)); d.onclick = async () => { await db.remove(n.id); dropped = n; $('gone').hidden = false; if (cur.id === n.id) show(blank()); fill(); }; li.append(b, d); return li;
+  }));
+  if (!hit.length) $('saved').append(el('li', q ? 'Nothing found.' : 'No saved notes yet.'));
+}
+$('list').onclick = async () => { await save(); $('find').value = ''; $('gone').hidden = true; await fill(); $('notes').showModal(); };
+$('find').oninput = fill; $('notes-close').onclick = () => $('notes').close();
+$('back').onclick = async () => { if (dropped) await db.put(dropped); dropped = null; $('gone').hidden = true; fill(); };
+
+// ---- words it keeps mishearing
+function listFixes() { $('fixes').replaceChildren(...fixes.map(f => { const li = el('li'), d = el('button', 'Remove'); d.setAttribute('aria-label', 'Remove ' + f.from); d.onclick = () => { fixes = fixes.filter(x => x !== f); keep.set('fixes', fixes); listFixes(); }; li.append(el('p', `${f.from} → ${f.to}`), d); return li; })); }
+let pick = [0, 0];
+function openFix(word, range, check) {
+  pick = range; $('wrong').value = word; $('right').value = ''; $('okay').hidden = !check; $('fixmsg').textContent = check ? (isDrug(word) ? 'This is a drug name. Is it what you said?' : 'This does not look like a real word.') : 'Tip: select the wrong word in your note first.';
+  listFixes(); $('fixer').showModal(); if (!check) $($('wrong').value ? 'right' : 'wrong').focus();
+}
+$('fix').onclick = () => { const v = note.value.slice(...at), w = v.trim(), a = at[0] + v.length - v.trimStart().length; openFix(w.slice(0, 60), [a, a + w.length]); };
+$('fixer-close').onclick = () => $('fixer').close();
+$('okay').onclick = () => { const w = $('wrong').value.trim(); if (isDrug(w)) cur.fine = [...(cur.fine || []), w]; else { mine = [...mine, w]; keep.set('mine', mine); } timer ||= 1; save(); $('fixer').close(); look(); };
+$('fixform').onsubmit = e => {
+  e.preventDefault(); const from = $('wrong').value.trim(), to = $('right').value.trim(), v = note.value, say = t => ($('fixmsg').textContent = t); if (!from || !to) return say('Please fill in both boxes.');
+  // A real word or a drug name is changed only in this one place. Remembering it would silently change it in later notes.
+  const words = from.split(/\s+/), here = words.some(w => isDrug(w) || /^(left|right|no|not|\d.*)$/i.test(w)) || (words.length === 1 && isKnown(from)); let [a, b] = pick;
+  if (here) {
+    if (v.slice(a, b).toLowerCase() !== from.toLowerCase()) { a = v.toLowerCase().indexOf(from.toLowerCase()); b = a + from.length; if (a < 0 || v.toLowerCase().indexOf(from.toLowerCase(), b) >= 0) return say(`Select “${from}” in your note first, so that the right one is changed.`); }
+    snap(); set(v.slice(0, a) + to + v.slice(b), home <= a ? home : Math.max(a + to.length, home + to.length - from.length)); status(`Changed in this place only, because “${from}” is a real word.`);
+  } else {
+    fixes = [...fixes.filter(f => f.from.toLowerCase() !== from.toLowerCase()), { from, to }]; keep.set('fixes', fixes);
+    const t = mend(v); if (t !== v) { snap(); set(t, mend(v.slice(0, home)).length); } look(); status(`Saved. “${from}” will now be written as “${to}”.`);
+  }
+  $('fixer').close();
 };
+
+// ---- the speech engine
+let worker = null, ready = false, asks = {};
 const on = {
-  progress: m => { $('bar').value = m.done / m.total; status(m.cached ? 'Opening the speech model…' : `Downloading: ${Math.round(m.done / 1e6)} of ${Math.round(m.total / 1e6)} MB`); },
-  starting: () => status('Starting the speech engine…'),
-  ready: m => { ready = true; facts.ready = m; try { localStorage.setItem('model', '1'); } catch {} $('bar').hidden = true; $('mic').hidden = false; $('sample').disabled = false; document.querySelectorAll('#lines button').forEach(b => (b.disabled = false)); status('Ready. Tap Speak.'); show(); },
-  level: m => { if (live?.ctx) beat(m.level); },
+  progress: m => { if (!m.cached) { $('bar').hidden = false; $('bar').value = m.done / m.total; status(`Downloading: ${Math.round(m.done / 1e6)} of ${Math.round(m.total / 1e6)} MB`, 'One time only. Keep this page open.'); } },
+  starting: () => { $('bar').hidden = true; }, level: m => {
+    if (!live) return; $('level').firstChild.style.transform = `scaleX(${Math.min(1, Math.sqrt(m.level) * 2.4)})`;
+    live.noisy = m.noisy ? (live.noisy || 0) + 1 : 0; if (live.noisy === 15 && !live.stopped) status('Listening…', 'It is noisy here. Hold the phone close to your mouth.');
+  },
   text: m => {
-    facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms;
-    if (m.id === 'sample') { put($('note'), m.text, true); status(`Worked: ${m.audioS.toFixed(1)} s of speech took ${(m.ms / 1000).toFixed(1)} s.`); }
-    else if (live && m.run === live.run) { live.raw.push(m.text); if (live.mode === 'pause') place(live, m.text); }
-    show();
+    if (m.id) { asks[m.id]?.(m); delete asks[m.id]; return; }
+    facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms; facts.waits.push(m.waitMs); if (!live || m.run !== live.run) return;
+    if (m.text) { live.voice = Math.max(live.voice ?? -99, m.voice); live.noise = Math.max(live.noise ?? -99, m.noise); } live.raw.push(m.text);
+    if (live.line !== null) live.out.textContent = spoken(live.raw); else if (live.mode === 'pause') place(m.text);
   },
   stopped: m => {
-    if (!live || m.run !== live.run) return;
-    if (live.mode === 'stop') live.raw.forEach(t => place(live, t));
-    if (live.line !== null) facts.result[live.line] = JSON.stringify(live.raw.join(' | '));
-    status(live.raw.length ? 'Done.' : 'I did not hear any speech. Please try again closer to the phone.'); live = null; idle(); show();
+    const s = live; if (!s || m.run !== s.run) return; if (s.line === null && s.mode === 'stop') s.raw.forEach(place);
+    if (s.line !== null) facts.result[s.line] = JSON.stringify(s.raw.join(' | ')); if (s.voice !== undefined) (facts.loud ||= []).push(`${s.voice}/${s.noise}`);
+    live = null; idle(); report(); const heard = s.raw.some(Boolean);
+    status(heard ? 'Done. Please read it.' : 'I did not hear any words.', !heard || s.voice < -46 || s.voice - s.noise < 20 ? HOLD : ''); renew();
   },
-  error: m => { fail(m.where, m.message); if (m.where === 'init') { $('bar').hidden = true; $('load').hidden = false; $('load').textContent = 'Try again'; worker.terminate(); worker = null; } },
+  error: m => { fail(m.where, m.message); },
 };
-
-// ---- text
-function put(el, raw, box) {
-  let text = box ? el.value : el.textContent;
-  for (const x of parse(raw, HEADINGS)) {
-    if (x.c && (NAMES[x.c] || x.c.startsWith('go:'))) {
-      if (x.c === 'undo' && box) { text = el.last ?? text; continue; }
-      if (x.c === 'stop' && live?.ctx) stop();
-      text = text.replace(/\s*$/, m => (text ? '\n' : m)) + `→ ${NAMES[x.c] || 'Go to ' + x.c.slice(3)}\n`; continue;
-    }
-    if (x.t) el.last = text;
-    text = append(text, x.t ? { t: polish(x.t) } : x);
-  }
-  if (box) { el.value = text; el.scrollTop = el.scrollHeight; } else el.textContent = text;
+function boot(threads) {
+  return new Promise((ok, no) => {
+    worker?.terminate(); worker = new Worker(new URL('./engine.js', import.meta.url), { type: 'module' }); worker.onerror = e => no(new Error(e.message || 'the speech engine could not start'));
+    worker.onmessage = ({ data: m }) => { if (m.type === 'ready') { facts.ready = m; ok(m); } else if (m.type === 'error' && m.where === 'init') no(new Error(m.message)); else on[m.type]?.(m); };
+    worker.postMessage({ type: 'init', threads });
+  });
 }
-const place = (s, raw) => put(s.el, raw, s.line === null);
-
-// ---- microphone
-async function start(btn, el, line) {
-  if (live || !ready) return;
-  const s = (live = { run: ++run, raw: [], el, line, btn, mode: document.querySelector('[name=mode]:checked').value }), Ctx = self.AudioContext || self.webkitAudioContext;
-  if (line !== null) el.textContent = '';
-  btn.textContent = 'Stop'; btn.classList.add('on'); busy(true); status('Asking for the microphone…');
-  try {
-    s.ctx = new Ctx(); s.ctx.resume();
-    s.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
-    await s.ctx.audioWorklet.addModule(new URL('./mic.js', import.meta.url)); await s.ctx.resume();
-    if (live !== s || s.stopped) return release(s);
-    facts.rate = s.ctx.sampleRate; worker.postMessage({ type: 'start', run: s.run, rate: s.ctx.sampleRate });
-    s.node = new AudioWorkletNode(s.ctx, 'mic', { numberOfOutputs: 1 }); s.node.port.onmessage = ({ data }) => { if (!s.stopped) worker.postMessage({ type: 'audio', data }, [data.buffer]); };
-    s.ctx.createMediaStreamSource(s.stream).connect(s.node); s.node.connect(s.ctx.destination);
-    s.stream.getAudioTracks()[0].onended = () => { if (live === s) { stop(); (facts.errors ||= []).push('microphone was cut off'); } };
-    s.lock = await navigator.wakeLock?.request('screen').catch(() => null);
-    status(s.mode === 'pause' ? 'Listening. Words appear when you pause.' : 'Listening. Words appear after you tap Stop.');
-  } catch (e) {
-    release(s); live = null; idle();
-    if (e.name === 'NotAllowedError') { fail('microphone', 'permission was refused'); status('The microphone is blocked. Allow it for this page in your browser settings, then try again.'); } else fail('microphone', (e.name || '') + ' ' + e.message);
-  }
-}
-function release(s) { s.stream?.getTracks().forEach(t => t.stop()); s.node?.disconnect(); s.ctx?.close().catch(() => {}); s.ctx = null; s.lock?.release?.(); }
-function stop() {
-  const s = live; if (!s || s.stopped) return; s.stopped = true;
-  if (!s.node) { release(s); live = null; idle(); return status('Stopped.'); }
-  release(s); status('Converting…'); s.btn.disabled = true; worker.postMessage({ type: 'stop' });
-}
-function busy(b) { document.querySelectorAll('#lines button,#mic,#sample,[name=mode]').forEach(x => { if (x !== live?.btn) x.disabled = b; }); }
-function idle() { $('mic').textContent = 'Speak'; rest(); document.querySelectorAll('#lines button').forEach(b => (b.textContent = 'Read')); document.querySelectorAll('.on').forEach(b => b.classList.remove('on')); busy(false); $('mic').disabled = false; }
-const toggle = (b, el, line) => (live?.btn === b ? stop() : start(b, el, line));
-$('mic').onclick = () => toggle($('mic'), $('note'), null);
-document.addEventListener('visibilitychange', () => { if (document.hidden && live?.ctx) stop(); });
-
-LINES.forEach((t, i) => { const li = document.createElement('li'), p = document.createElement('p'), b = document.createElement('button'), o = document.createElement('output'); p.textContent = t; b.textContent = 'Read'; b.id = 'read-' + i; b.disabled = true; b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => toggle(b, o, i); li.append(p, b, o); $('lines').append(li); });
-$('clear').onclick = () => { $('note').value = ''; };
-$('sample').onclick = async () => {
-  status('Converting a sample recording…');
+async function clip() { // the sample recording
   const v = new DataView(await (await fetch('samples/sample.wav')).arrayBuffer()); let o = 12; while (v.getUint32(o, false) !== 0x64617461) o += 8 + v.getUint32(o + 4, true);
-  const x = Float32Array.from({ length: v.getUint32(o + 4, true) / 2 }, (_, i) => v.getInt16(o + 8 + i * 2, true) / 32768); worker.postMessage({ type: 'clip', data: x, rate: v.getUint32(24, true), id: 'sample' });
-};
-$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('facts').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('facts')); $('copy').textContent = 'Text selected: now tap Copy'; } setTimeout(() => ($('copy').textContent = 'Copy test result'), 2500); };
-try { if (localStorage.getItem('model')) { $('load').textContent = 'Start speech engine'; status('The speech model is already on this phone.'); } } catch {}
-show();
+  return { data: Float32Array.from({ length: v.getUint32(o + 4, true) / 2 }, (_, i) => v.getInt16(o + 8 + i * 2, true) / 32768), rate: v.getUint32(24, true) };
+}
+const ask = c => new Promise(ok => { const id = 'c' + Math.random(); asks[id] = ok; worker.postMessage({ type: 'clip', id, ...c }); });
+// More processor threads are not always faster on a phone, because some of its cores are slow. Try both once and remember.
+async function tune() {
+  const c = await clip(), tries = [];
+  for (const n of [Math.min(4, cores), 2]) { if (tries.length && !(await stored())) break; await boot(n); status('Finding the fastest setting for this phone…', 'One time only, less than a minute.'); const a = await ask(c), b = await ask(c), m = a.ms < b.ms ? a : b; tries.push({ n, x: (m.audioS * 1000) / m.ms }); }
+  const best = tries.reduce((a, b) => (b.x > a.x ? b : a)).n; if (best !== 2) await boot(best); keep.set('threads', best); keep.set('tries', tries.map(t => `${t.n} threads ${t.x.toFixed(1)}x`).join(', '));
+}
+async function start() {
+  $('get').hidden = true; $('mic').hidden = false; $('mic').disabled = true; status('Getting ready…');
+  try {
+    const n = !isolated ? 1 : cores < 3 ? 2 : keep.get('threads', 0);
+    if (n) { const p = boot(n); if (keep.get('model', 0)) { ready = true; $('mic').disabled = false; status(''); } await p; } else await tune();
+    keep.set('model', 1); $('bar').hidden = true; if (!ready) { ready = true; $('mic').disabled = false; status('Ready.'); }
+  } catch (e) { ready = false; worker?.terminate(); worker = null; if (live) { live.mic?.close(); live = null; idle(); } $('bar').hidden = true; $('mic').hidden = true; $('get').hidden = false; $('get').textContent = 'Try again'; fail('starting', e); }
+  report();
+}
+$('get').onclick = () => { navigator.storage?.persist?.().then(p => { facts.persist = p; report(); }).catch(() => {}); start(); };
+
+// ---- speaking
+let live = null, run = 0;
+function busy(b) { document.body.classList.toggle('live', b && live?.line === null); for (const x of document.querySelectorAll('#lines button,#mic,#sample,#list,#new,#heads,#fix,[name=mode]')) if (x !== live?.btn) x.disabled = b; }
+function idle() { $('mic').textContent = 'Speak'; for (const b of document.querySelectorAll('#lines button')) b.textContent = 'Read'; for (const b of document.querySelectorAll('.on')) b.classList.remove('on'); $('level').firstChild.style.transform = ''; busy(false); $('mic').disabled = !ready; }
+async function speak(btn, line = null, out) {
+  if (live || !worker) return; const s = (live = { run: ++run, raw: [], line, out, btn, mode: document.querySelector('[name=mode]:checked').value }); if (out) out.textContent = ''; note.blur();
+  btn.textContent = line === null ? 'Starting…' : 'Wait…'; btn.classList.add('on'); busy(true); status('Opening the microphone…');
+  try {
+    s.mic = await listen({ start: rate => worker?.postMessage({ type: 'start', run: s.run, rate }), sound: x => worker?.postMessage({ type: 'audio', data: x }, [x.buffer]), ended: () => { (facts.errors ||= []).push('the phone took the microphone away'); if (live === s) stop(true); } });
+    if (live !== s) return s.mic.close(); if (s.stopped) return end(s);
+    btn.textContent = 'Stop'; navigator.vibrate?.(40); if (line === null) where(); else status('Listening…'); s.lock = await navigator.wakeLock?.request('screen').catch(() => null); if (s.ended) s.lock?.release();
+  } catch (e) {
+    if (live === s) { live = null; idle(); } const no = e.name === 'NotAllowedError'; fail('microphone', no ? 'permission was refused' : `${e.name || ''} ${e.message}`); if (no) status('The microphone is blocked.', 'Allow it for this page in your browser’s settings, then tap Speak again.');
+  }
+}
+async function stop(now) { const s = live; if (!s || s.stopped) return; s.stopped = true; s.btn.disabled = true; status('Typing…'); if (!s.mic) return; if (!now) await wait(300); end(s); } // the last word is often still being said
+function end(s) { if (s.ended) return; s.ended = true; const m = s.mic; m.close(); s.lock?.release(); facts.mic = `${m.way}, ${m.kind} microphone, ${m.rate} Hz, filters: ${m.filters}`; (facts.share ||= []).push(Math.round(m.share() * 100)); worker?.postMessage({ type: 'stop' }); }
+const toggle = (b, i, o) => (live?.btn === b ? stop() : speak(b, i, o));
+$('mic').onclick = () => toggle($('mic'));
+for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value === keep.get('mode', 'pause'); r.onchange = () => keep.set('mode', r.value); }
+
+// ---- phone check
+LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
+function report() {
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 3', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  if (r) L.push(`Model: ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB`);
+  if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', '));
+  if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
+  f.result.forEach((x, i) => x && L.push(`Line ${i + 1}: ${x}`)); (f.errors || []).forEach(e => L.push('Error: ' + e)); $('facts').textContent = L.join('\n');
+}
+$('send').onclick = async () => { if (!(await copy($('facts').textContent, $('send')))) getSelection().selectAllChildren($('facts')); };
+$('sample').onclick = async () => { if (!ready || live) return; $('sample').disabled = true; status('Converting a sample recording…'); const m = await ask(await clip()); $('sample').disabled = false; $('sampled').textContent = spoken([m.text]); status(`It works. ${m.audioS.toFixed(1)} s of speech took ${(m.ms / 1000).toFixed(1)} s.`); };
+
+// ---- offline use, updates and start
+let fresh = false;
+function renew() { if (fresh && !live && !document.querySelector('dialog[open]') && (document.hidden || document.activeElement !== note)) { fresh = false; save().then(() => location.reload()); } }
+const had = !!navigator.serviceWorker?.controller, stored = async () => { try { return (await (await caches.open('speech-model-v1')).keys()).length > 8; } catch { return false; } };
+navigator.serviceWorker?.register('sw.js').catch(e => (facts.errors ||= []).push('offline use: ' + e.message));
+navigator.serviceWorker?.addEventListener('controllerchange', () => { let once = '1'; try { once = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', '1'); } catch {} if (had) { fresh = true; renew(); } else if (!isolated && !worker && !once) location.reload(); });
+(async () => {
+  let n = null; try { n = await db.get(keep.get('open', '')); } catch (e) { fail('notes', e); } show(n || blank()); report();
+  if (await stored()) { keep.set('model', 1); return start(); }
+  keep.set('model', 0); $('mic').hidden = true; $('get').hidden = false; status('The speech model must be downloaded once.', 'Use Wi-Fi. After that it works without internet.');
+  if (!isolated && navigator.serviceWorker && !had) { $('get').disabled = true; await wait(9000); $('get').disabled = false; } // the page reloads itself once here to switch on fast mode
+})();

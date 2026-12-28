@@ -1,9 +1,11 @@
 // The speech engine. Runs in its own worker so that the screen stays smooth.
 import * as ort from '../ort/ort.wasm.min.mjs';
-import { RATE, resample, features, Splitter } from './audio.js';
+import { RATE, resample, features, trim, levels, Splitter } from './audio.js';
+import { compile, read } from './terms.js';
+import { load, isKnown } from './check.js';
 
 const BASE = new URL('../', import.meta.url), CACHE = 'speech-model-v1';
-let session, tokens, split, rate, chain = Promise.resolve(), run = 0;
+let session, tokens, terms, split, rate, early = null, chain = Promise.resolve(), waiting = 0, pace = 0, run = 0;
 
 // iPhones can refuse a very large shared memory reservation, so ask for less until one is accepted.
 const Mem = WebAssembly.Memory;
@@ -35,8 +37,12 @@ async function getPart(p, target, store, tick) {
   }
 }
 
+async function small(name) { // a small file, with a few more tries when the connection is poor
+  for (let i = 1; ; i++) try { const r = await fetch(new URL(name, BASE)); if (!r.ok) throw new Error('Download failed (' + r.status + ')'); return await r.text(); } catch (e) { if (i === 4) throw e; await new Promise(r => setTimeout(r, 800 * i)); }
+}
+
 async function init(o) {
-  const t0 = performance.now(), info = await (await fetch(new URL('model/model.json', BASE))).json();
+  const t0 = performance.now(), info = JSON.parse(await small('model/model.json')); load(await small('model/words.txt'));
   const store = await caches.open(CACHE).catch(() => null), graph = new Uint8Array(info.graph.size);
   let weights = new Uint8Array(info.size), at = 0, fetched = await getPart(info.graph, graph, store, () => {});
   for (const p of info.parts) {
@@ -44,7 +50,7 @@ async function init(o) {
     fetched += await getPart(p, weights.subarray(at, at + p.size), store, (n, cached) => postMessage({ type: 'progress', done: from + n, total: info.size, cached }));
     at += p.size;
   }
-  tokens = info.tokens;
+  tokens = info.tokens; terms = compile(tokens);
   const t1 = performance.now(); postMessage({ type: 'starting' });
   ort.env.wasm.wasmPaths = new URL('ort/', BASE).href;
   ort.env.wasm.numThreads = o.threads || (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1);
@@ -54,38 +60,44 @@ async function init(o) {
   postMessage({ type: 'ready', loadMs: t1 - t0, startMs: performance.now() - t1, fetched, threads: ort.env.wasm.numThreads, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
 }
 
-export function decode(logits, T, V, tok = tokens) {
-  let prev = -1, s = '';
-  for (let t = 0; t < T; t++) {
-    let b = 0; for (let v = 1, o = t * V; v < V; v++) if (logits[o + v] > logits[o + b]) b = v;
-    if (b !== prev && b > 3) s += tok[b];
-    prev = b;
-  }
-  return s.replace(/▁/g, ' ').trim();
-}
-
 async function transcribe(x) {
   const f = features(x); if (!f.frames) return '';
   const r = await session.run({
     x: new ort.Tensor('float32', f.data, [1, f.frames, f.bands]),
     mask: new ort.Tensor('int64', new BigInt64Array(f.frames).fill(1n), [1, f.frames]),
   });
-  const { data, dims } = r.logits, out = decode(data, dims[1], dims[2]);
-  r.logits.dispose?.(); r.logits_len.dispose?.(); return out;
+  const { data, dims } = r.logits, T = dims[1], V = dims[2], lp = new Float32Array(T * V);
+  for (let o = 0; o < T * V; o += V) { // scores to log probabilities
+    let m = -Infinity, s = 0; for (let v = 0; v < V; v++) if (data[o + v] > m) m = data[o + v];
+    for (let v = 0; v < V; v++) s += Math.exp(data[o + v] - m); s = Math.log(s) + m; for (let v = 0; v < V; v++) lp[o + v] = data[o + v] - s;
+  }
+  r.logits.dispose?.(); r.logits_len.dispose?.(); return read(terms, lp, T, V, tokens, { real: isKnown });
 }
-
-function queue(x, from, id) {
-  const mine = run;
+async function hear(x, from) {
+  const t = performance.now(), r = resample(x, from), y = trim(r), text = y ? await transcribe(y) : '', audioS = (y?.length || 0) / RATE, ms = performance.now() - t;
+  if (audioS > 1) pace = pace ? pace * 0.7 + (0.3 * ms) / audioS : ms / audioS; // milliseconds for each second of speech
+  return { text, audioS, ms, ...levels(r) };
+}
+function queue(x, from, id, ready) {
+  const mine = run, ended = performance.now(); waiting++;
   chain = chain.then(async () => {
-    const t = performance.now(), y = resample(x, from), text = await transcribe(y);
-    postMessage({ type: 'text', id, run: mine, text, audioS: y.length / RATE, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576), ms: performance.now() - t });
-  }).catch(e => postMessage({ type: 'error', where: 'transcribe', message: String(e?.message || e) }));
+    const h = await (ready || hear(x, from));
+    postMessage({ type: 'text', id, run: mine, ...h, waitMs: performance.now() - ended, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
+  }).catch(e => postMessage({ type: 'error', where: 'transcribe', message: String(e?.message || e) })).then(() => waiting--);
 }
+const done = s => { queue(s, rate, undefined, early?.mark === split.mark ? early.work : null); early = null; };
 
-self.onmessage = async ({ data: m }) => {
-  if (m.type === 'init') init(m).catch(e => postMessage({ type: 'error', where: 'init', message: String(e?.message || e) }));
-  else if (m.type === 'start') { run = m.run; rate = m.rate; split = new Splitter(rate, m.split); }
-  else if (m.type === 'audio' && split) { for (const s of split.push(m.data)) queue(s, rate); postMessage({ type: 'level', level: split.level, speech: split.on }); }
-  else if (m.type === 'stop') { const s = split?.end(); split = null; if (s) queue(s, rate); const r = run; chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }
+self.onmessage = ({ data: m }) => {
+  if (m.type === 'init') { // speech that arrives before the model is ready waits its turn
+    const p = init(m); p.catch(e => postMessage({ type: 'error', where: 'init', message: String(e?.message || e) })); chain = p.catch(() => {});
+  }
+  else if (m.type === 'start') { run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
+  else if (m.type === 'audio' && split) {
+    split.push(m.data).forEach(done);
+    // After a third of a second of quiet, a short piece is converted at once instead of waiting for the full pause.
+    if (split.on && split.quiet >= 11 && early?.mark !== split.mark && !waiting && pace && split.w.length * 0.03 * pace < 900) { const x = split.peek(), work = chain.then(() => hear(x, rate)); work.catch(() => {}); early = { mark: split.mark, work }; }
+    postMessage({ type: 'level', level: split.level, noisy: split.on && split.past.length > 60 && split.clear < 20 });
+  }
+  else if (m.type === 'stop') { const s = split?.end(); if (s) done(s); split = early = null; const r = run; chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }
   else if (m.type === 'clip') queue(m.data, m.rate, m.id);
 };

@@ -1,40 +1,56 @@
 <!doctype html>
 <html lang="en-IN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a0a0e">
-<title>Pulse Read phone test</title><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<title>Pulse Read</title><link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
-@font-face{font-family:"Red Hat Display";src:url(font/red-hat-display.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1a0a0e);--ink:light-dark(#1d1115,#fbeaec);--mute:light-dark(#6b4b52,#d0a5ac);--soft:light-dark(#fff0ef,#2b1218);--line:light-dark(#f0c4c1,#57262f);--fine:light-dark(#fbdedb,#33131a);--bold:light-dark(#f3b3ae,#5a2029);--red:light-dark(#c4122f,#ff8593);--fill:#c4122f}
-*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Red Hat Display",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:500;overflow-x:clip}
-header{text-align:center}.top{padding:calc(20px + env(safe-area-inset-top)) 20px 16px}
-h1{margin:0;font-size:44px;font-weight:900;line-height:1;letter-spacing:-.02em}.top p{margin:8px auto 0;max-width:32em;color:var(--mute)}
-#strip{height:190px;border-block:2px solid var(--bold);background:repeating-linear-gradient(0deg,var(--bold) 0 1px,transparent 1px 40px),repeating-linear-gradient(90deg,var(--bold) 0 1px,transparent 1px 40px),repeating-linear-gradient(0deg,var(--fine) 0 1px,transparent 1px 8px),repeating-linear-gradient(90deg,var(--fine) 0 1px,transparent 1px 8px),var(--bg)}
-#trace{display:block;width:100%;height:100%;color:var(--ink)}
-.act{margin-top:-62px;padding:0 20px;min-height:124px;display:grid;place-items:center}
-main{max-width:760px;margin:auto;padding:20px 20px calc(48px + env(safe-area-inset-bottom))}h2{font-size:24px;font-weight:800;line-height:1.15;margin:40px 0 6px}main>p{margin:0 0 14px;color:var(--mute)}
-button{font:inherit;font-weight:700;min-height:48px;padding:10px 20px;border-radius:999px;border:2px solid var(--red);background:none;color:var(--red);cursor:pointer}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid light-dark(#1d1115,#fff);outline-offset:3px}
-[hidden]{display:none!important}#mic{width:124px;height:124px;padding:0;border:6px solid var(--bg);background:var(--fill);color:#fff;font-size:20px;font-weight:800}#mic.on{background:var(--ink);color:var(--bg);border-radius:28px}
-#load{background:var(--fill);color:#fff;border:6px solid var(--bg);min-height:64px;font-size:18px;padding:12px 26px}progress{width:min(100%,360px);height:16px;accent-color:var(--fill)}#status{min-height:1.5em;margin-top:8px;padding:0 20px;font-weight:700}
-fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}legend{padding:0;margin-bottom:8px;font-weight:800}
-label.m{display:block;border:2px solid var(--line);border-radius:16px;padding:10px 14px;cursor:pointer}label.m:has(:checked){border-color:var(--red);background:var(--soft)}label.m b{display:block;font-weight:800}label.m span{color:var(--mute);font-size:15px}.m input{accent-color:var(--red)}
-textarea{display:block;width:100%;min-height:180px;margin:14px 0 12px;padding:14px;font:inherit;border:2px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);resize:vertical}textarea::placeholder{color:var(--mute);opacity:1}.row{display:flex;flex-wrap:wrap;gap:10px}
-ol{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}li p{margin:0}li output{grid-column:1/-1;white-space:pre-wrap;color:var(--red);font-weight:700}li output:empty{display:none}li button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-#facts{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:16px;padding:14px;margin:0 0 12px;font:15px/1.5 ui-monospace,Menlo,monospace}footer{color:var(--mute);font-size:15px;margin-top:36px}a{color:var(--red)}
-@media(max-width:430px){fieldset{grid-template-columns:1fr}}
+:root{color-scheme:light dark;--bg:#fff;--ink:#000;--mute:#666;--line:#ddd}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#fff;--mute:#a3a3a3;--line:#383838}}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.app{min-height:100vh;min-height:100dvh;max-width:680px;margin:auto;display:flex;flex-direction:column;padding:calc(6px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;min-height:48px;padding:8px 0;border:0;background:none;cursor:pointer;touch-action:manipulation}button:disabled{color:var(--mute);cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
+textarea:focus-visible{outline:0}
+header{display:flex;align-items:center;gap:22px;margin-bottom:8px}h1{font-size:17px;font-weight:700;margin:0;flex:1}h2{font-size:20px;font-weight:700;margin:0;flex:1}
+textarea{flex:1;display:block;width:100%;min-height:190px;padding:0;font:inherit;font-size:19px;line-height:1.55;border:0;outline:0;background:none;color:inherit;resize:none}textarea::placeholder{color:var(--mute);opacity:1}
+.row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}
+#look p{margin:0;display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;max-height:100px;overflow:auto}#look button,.link{text-decoration:underline;text-underline-offset:4px}
+#say{min-height:58px;padding-top:4px}#status{margin:0;overflow-wrap:anywhere}#tip{margin:0;color:var(--mute);font-size:15px}
+#level{height:2px;margin-bottom:12px}#level i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .1s}progress{width:100%;height:8px;margin-bottom:12px;accent-color:var(--ink)}
+fieldset{border:0;padding:0;margin:0 0 6px;display:flex;justify-content:space-between}legend,.m input{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
+.m{display:flex;align-items:center;min-height:48px;color:var(--mute);cursor:pointer}.m:has(:checked){color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}.m:has(:focus-visible){outline:2px solid var(--ink)}
+.big{min-height:76px;font-size:22px;font-weight:700;border:2px solid var(--ink);border-radius:38px;background:var(--ink);color:var(--bg)}.big:disabled{background:none;border-color:var(--line);color:var(--mute)}.big.on{background:var(--bg);color:var(--ink)}
+.live header button,.live .more{visibility:hidden}.live #look,.live fieldset,.live .app .row{display:none}
+.more{max-width:680px;margin:auto;padding:24px 20px 48px}details{border-top:1px solid var(--line)}summary{padding:14px 0;cursor:pointer}.more .foot{border-top:1px solid var(--line);padding-top:14px}.more .foot+.foot{border:0;padding:0}
+table{border-collapse:collapse;width:100%;margin-bottom:14px}td{padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top}td:first-child{width:55%}
+ol{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px;align-items:center}li p{margin:0}
+output{grid-column:1/-1;white-space:pre-wrap;font-weight:700}output:empty{display:none}#facts{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0;font:14px/1.5 ui-monospace,Menlo,monospace}.foot{color:var(--mute);font-size:14px}a{color:inherit}
+dialog{border:1px solid var(--line);border-radius:16px;padding:12px 20px 20px;width:min(100% - 24px,520px);max-height:86vh;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}.top{display:flex;align-items:center;gap:12px}
+.open{text-align:left;width:100%}.open b,.open span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.open span{font-size:15px;color:var(--mute)}
+input[type=text],input[type=search]{width:100%;min-height:48px;font:inherit;padding:4px 0;border:0;border-bottom:1px solid var(--ink);border-radius:0;background:none;color:var(--ink)}input:is([type=text],[type=search]):focus-visible{outline:0;border-bottom-width:3px}dialog label{display:block;margin:10px 0;color:var(--mute);font-size:15px}dialog label input[type=text]{font-size:19px}
+.main{background:var(--ink);color:var(--bg);border-radius:24px;padding:8px 26px;font-weight:700}form .row{border:0;justify-content:start;gap:24px}
 </style></head><body>
-<header><div class="top"><h1>Pulse Read</h1><p>Phone test. Your voice is turned into text on this phone and is not sent anywhere.</p></div>
-<div id="strip"><canvas id="trace" aria-hidden="true"></canvas></div>
-<div class="act"><button id="load">Download speech model (154 MB)</button><progress id="bar" max="1" value="0" hidden aria-label="Download progress"></progress><button id="mic" hidden>Speak</button></div>
-<div id="status" role="status">Use Wi-Fi. This is needed only once.</div></header>
-<main>
-<fieldset><legend>When should words appear?</legend>
-<label class="m"><b><input type="radio" name="mode" id="m-pause" value="pause" checked> Type on pause</b><span>Each time you stop for breath</span></label>
-<label class="m"><b><input type="radio" name="mode" id="m-stop" value="stop"> Type after Stop</b><span>Everything together at the end</span></label></fieldset>
-<textarea id="note" aria-label="Your text" placeholder="Your words will appear here. Do not use real patient details in this test."></textarea>
-<div class="row"><button id="clear">Clear</button><button id="sample" disabled>Try without the microphone</button></div>
-<h2>Read these lines aloud</h2><p>Tap Read, speak the line in your normal voice, then tap Stop. This shows how well it understands you.</p><ol id="lines"></ol>
-<h2>Send me the result</h2><p>Copy this and paste it into our chat. It has your phone type, the speeds and the text from the lines above, but no sound.</p>
-<pre id="facts"></pre><button id="copy">Copy test result</button>
-<footer>Speech model: MedASR by Google. HAI-DEF is provided under and subject to the <a href="https://developers.google.com/health-ai-developer-foundations/terms">Health AI Developer Foundations Terms of Use</a>, including its use restrictions. <a href="NOTICE">Notice</a> · <a href="licences/HAI-DEF-TERMS.md">Copy of the terms</a><br>This is a test version. Do not use it for patient records.</footer>
-</main><script type="module" src="js/app.js"></script></body></html>
+<div class="app">
+<header><h1>Pulse Read</h1><button id="list">Notes</button><button id="new">New</button></header>
+<textarea id="note" aria-label="Your note" placeholder="Tap Speak and talk. Hold the phone about one hand from your mouth." autocapitalize="sentences" spellcheck="false"></textarea>
+<div id="look" hidden></div>
+<div class="row"><button id="heads">Add op note headings</button><button id="undo">Undo</button><button id="fix">Fix word</button><button id="copy">Copy</button><button id="share" hidden>Share</button></div>
+<div id="say"><p id="status" role="status">Opening…</p><p id="tip" hidden></p></div>
+<div id="level" aria-hidden="true"><i></i></div><progress id="bar" max="1" value="0" hidden aria-label="Download progress"></progress>
+<fieldset><legend>When should words appear?</legend><label class="m"><input type="radio" name="mode" id="m-pause" value="pause" checked>Type on pause</label><label class="m"><input type="radio" name="mode" id="m-stop" value="stop">Type after Stop</label></fieldset>
+<button id="get" class="big" hidden>Download (154 MB)</button><button id="mic" class="big" disabled>Speak</button>
+</div>
+<div class="more">
+<details><summary>What can I say?</summary><table><tbody>
+<tr><td>comma, full stop, question mark</td><td>, . ?</td></tr><tr><td>colon sign, hyphen, slash</td><td>: - /</td></tr><tr><td>open bracket, close bracket</td><td>( )</td></tr>
+<tr><td>new line, new paragraph</td><td>starts a new line</td></tr><tr><td>next point</td><td>1. 2. 3.</td></tr><tr><td>next section, go to findings</td><td>moves to that heading</td></tr>
+<tr><td>delete that</td><td>removes the last phrase</td></tr><tr><td>stop dictation</td><td>stops</td></tr></tbody></table></details>
+<details id="check"><summary>Phone check</summary><p>Read each line aloud in your normal voice, then tap Stop. Then copy the result and paste it into our chat. It has no sound in it.</p><ol id="lines"></ol>
+<pre id="facts"></pre><div class="row"><button id="send" class="main">Copy test result</button><button id="sample">Try without the microphone</button></div><p><output id="sampled"></output></p></details>
+<p class="foot">Your voice and notes stay on this phone. Read every note before you use it, above all numbers, drug names, left and right. This is a test version: please do not use real patient details yet.</p>
+<p class="foot">Speech model: MedASR by Google. HAI-DEF is provided under and subject to the <a href="https://developers.google.com/health-ai-developer-foundations/terms">Health AI Developer Foundations Terms of Use</a>, including its use restrictions. <a href="NOTICE">Notice</a> · <a href="licences/HAI-DEF-TERMS.md">Copy of the terms</a></p>
+</div>
+<dialog id="notes"><div class="top"><h2>Notes</h2><button id="notes-close">Close</button></div><input type="search" id="find" placeholder="Search" aria-label="Search notes" hidden><p class="foot">Notes are only on this phone. Copy each finished note into your records the same day.</p><p id="gone" hidden>Note deleted. <button id="back">Undo</button></p><ol id="saved"></ol></dialog>
+<dialog id="fixer"><div class="top"><h2>Fix word</h2><button id="fixer-close">Close</button></div><form method="dialog" id="fixform"><label>When it writes<input type="text" id="wrong" autocapitalize="off" autocomplete="off" spellcheck="false"></label><label>Write this instead<input type="text" id="right" autocapitalize="off" autocomplete="off" spellcheck="false"></label><p id="fixmsg" class="foot" role="status">Tip: select the wrong word in your note first.</p><div class="row"><button class="main">Save</button><button type="button" id="okay" hidden>It is right</button></div></form><ol id="fixes"></ol></dialog>
+<script type="module" src="js/app.js"></script></body></html>

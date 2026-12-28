@@ -28,7 +28,7 @@ function command(inner) {
 
 export function parse(raw, headings = []) {
   const found = [], hold = c => `\u0001${found.push(c) - 1}\u0002`;
-  let s = raw.replace(/[\s.]*\[?(?:E?cho|ch)\]?\s*$/, m => (/[[\]]|^E/.test(m.trim()) ? ' ' : m)) // the model's label for silence
+  let s = raw.replace(/\{\s*(next|previous)\b[^{}]*section\s*\}/gi, '{$1 section}').replace(/\bG(?:o|0)? to (?=\w)/g, 'go to ').replace(/[\s.]*\[?(?:E?cho|ch)\]?\s*$/, m => (/[[\]]|^E/.test(m.trim()) ? ' ' : m)) // the model's label for silence
     .replace(/^\s*(?![A-Z]{4})[A-Za-z]{0,5}\][\s.,]*/, '').replace(/\}([a-z]{1,2})(?=\s|$)/g, '}').replace(/(^|\s)\w\]\s*/g, '$1')
     .replace(/\[?\b([A-Z][A-Z /-]{3,})\]/g, (_, h) => h[0] + h.slice(1).toLowerCase())
     .replace(/\{\s*([^{}\s]+)\s*\}\s*([^{}\s]+)\s*\}/g, '{$1 $2}')

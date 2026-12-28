@@ -65,10 +65,10 @@ export function features(x) {
 
 // Splits live microphone audio at pauses. push() returns the pieces that have just ended.
 export class Splitter {
-  constructor(rate, { pause = 0.7, max = 20, lead = 0.3 } = {}) {
-    this.rate = rate; this.n = Math.round(rate * 0.03); this.pauseN = Math.round(pause / 0.03);
+  constructor(rate, { pause = 0.7, max = 16, lead = 0.6, quick = 0.6 } = {}) {
+    this.rate = rate; this.quick = quick; this.n = Math.round(rate * 0.03); this.pauseN = Math.round(pause / 0.03);
     this.maxN = Math.round(max / 0.03); this.leadN = Math.round(lead / 0.03);
-    this.rest = new Float32Array(0); this.w = []; this.lv = []; this.floor = 0.003; this.on = false; this.quiet = 0; this.loud = 0; this.level = 0;
+    this.rest = new Float32Array(0); this.w = []; this.lv = []; this.past = []; this.on = false; this.quiet = 0; this.loud = 0; this.level = 0; this.mark = 0;
   }
   push(x) {
     const a = new Float32Array(this.rest.length + x.length); a.set(this.rest); a.set(x, this.rest.length);
@@ -79,8 +79,10 @@ export class Splitter {
   step(f) {
     let e = 0; for (const v of f) e += v * v;
     const r = Math.sqrt(e / f.length); this.level = r;
-    const speech = r > Math.max(this.floor * 3, 0.004);
-    this.floor += (r < this.floor ? 0.2 : speech ? 0.0005 : 0.02) * (r - this.floor);
+    // The background level is the quietest tenth of the last 3 seconds, so a fan or other steady noise is learned quickly.
+    this.past.push(r); if (this.past.length > 100) this.past.shift();
+    const so = [...this.past].sort((x, y) => x - y); this.floor = so[Math.floor(so.length / 10)]; const top = so[Math.floor(so.length * 0.95)]; this.clear = 20 * Math.log10((top + 1e-6) / (this.floor + 1e-6)); // how far the voice stands above the background, in dB
+    const speech = r > Math.max(this.floor * (this.on ? 1.7 : 2.5), top * 0.06, 0.0015); if (speech) this.mark++;
     this.w.push(f); this.lv.push(r);
     if (!this.on) {
       this.loud = speech ? this.loud + 1 : 0;
@@ -89,7 +91,9 @@ export class Splitter {
       return null;
     }
     this.quiet = speech ? 0 : this.quiet + 1;
-    if (this.quiet >= this.pauseN) { const keep = this.w.length - this.quiet + 8, o = this.cut(Math.min(keep, this.w.length), false); this.w = this.w.slice(-this.leadN); this.lv = this.lv.slice(-this.leadN); return o; }
+    // A long piece needs only a short pause, so that long speech does not keep you waiting for the text.
+    const len = (this.w.length - this.quiet) * 0.03, need = len < 6 ? this.pauseN : len < 12 ? this.pauseN * this.quick : this.pauseN * this.quick * 0.7;
+    if (this.quiet >= need) return this.cut(this.w.length - (this.quiet >> 1), false); // in the middle of the pause, so that soft word endings and beginnings are kept
     if (this.w.length >= this.maxN) { // no pause for a long time: cut at the quietest moment of the last 5 s
       let at = this.w.length - 1; for (let k = at; k > this.w.length - 165; k--) if (this.lv[k] < this.lv[at]) at = k;
       return this.cut(at, true);
@@ -100,6 +104,24 @@ export class Splitter {
     const o = join(this.w.slice(0, at)); this.w = this.w.slice(at); this.lv = this.lv.slice(at);
     this.on = stay; this.quiet = 0; this.loud = 0; return o;
   }
+  peek() { return join(this.w.slice(0, this.w.length - (this.quiet >> 1))); } // the piece so far, for starting work early
   end() { const o = this.on ? join([...this.w, this.rest]) : null; this.w = []; this.lv = []; this.rest = new Float32Array(0); this.on = false; this.loud = 0; return o; }
+}
+// Removes silence from a finished 16 kHz piece, leaving 0.15 s around speech. Silence makes the model
+// invent or drop letters, most of all in short phrases. Returns null when there is no speech at all.
+export function trim(x, keep = 15) {
+  const k = 160, n = Math.floor(x.length / k), lv = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; for (let j = i * k; j < (i + 1) * k; j++) e += x[j] * x[j]; lv[i] = Math.sqrt(e / k); }
+  const sm = lv.map((_, i) => ((lv[i - 1] || 0) + lv[i] + (lv[i + 1] || 0)) / 3), so = Float64Array.from(sm).sort(), q = p => so[Math.min(n - 1, Math.floor(n * p))] || 0;
+  const th = Math.max(Math.min(q(0.1) * 2.2, q(0.95) * 0.12), q(0.95) * 0.035, 1e-4), on = new Uint8Array(n); let loud = 0;
+  for (let i = 0; i < n; i++) if (sm[i] > th) { loud++; on.fill(1, Math.max(0, i - keep), Math.min(n, i + keep + 1)); }
+  if (loud < 12) return null;
+  const out = []; for (let i = 0; i < n; i++) if (on[i]) out.push(x.subarray(i * k, (i + 1) * k));
+  return join(out);
+}
+// How loud the voice and the background are, in dB.
+export function levels(x, k = 320) {
+  const l = []; for (let i = 0; i + k <= x.length; i += k) { let e = 1e-12; for (let j = i; j < i + k; j++) e += x[j] * x[j]; l.push(10 * Math.log10(e / k)); }
+  l.sort((a, b) => a - b); const q = p => Math.round(l[Math.min(l.length - 1, Math.floor(l.length * p))] ?? -99); return { voice: q(0.9), noise: q(0.1) };
 }
 export function join(list) { const o = new Float32Array(list.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of list) { o.set(a, i); i += a.length; } return o; }
