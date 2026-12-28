@@ -253,7 +253,7 @@ const on = {
   error: m => { fail(m.where, m.message); },
 };
 // The first model is the best one. A phone that already has an earlier one keeps using it until the better one is downloaded.
-const MODELS = ['model.json', 'model-1.json']; let model = MODELS[0];
+const MODELS = ['model.json', 'model-2.json', 'model-1.json']; let model = MODELS[0];
 const files = async m => { const i = await (await fetch('model/' + m)).json(); return [i.graph, ...i.parts].map(p => new URL('model/' + p.name, location.href).href); };
 const saved = () => caches.open('speech-model-v1'), stored = async (m = model) => { try { const c = await saved(); for (const f of await files(m)) if (!(await c.match(f))) return false; return true; } catch { return false; } };
 function boot(threads) {
@@ -316,7 +316,7 @@ for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value 
 // ---- phone check
 LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 11', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 12', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
   if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier, ' + model}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);

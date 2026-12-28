@@ -4,9 +4,9 @@ import { SHORTS } from '../js/terms.js';
 import { prepare, clearly } from '../js/suggest.js';
 import { readFileSync } from 'fs';
 let bad = 0; const is = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAILED', name, '\n  got ', JSON.stringify(got), '\n  want', JSON.stringify(want)); } };
-const at = p => new URL('../model/' + p, import.meta.url), info = JSON.parse(readFileSync(at('model.json'))), old = JSON.parse(readFileSync(at('model-1.json'))), tokens = info.tokens, V = tokens.length, id = t => { const i = tokens.indexOf(t); if (i < 0) throw new Error('no piece ' + t); return i; };
+const at = p => new URL('../model/' + p, import.meta.url), info = JSON.parse(readFileSync(at('model.json'))), older = ['model-1.json', 'model-2.json'].map(f => JSON.parse(readFileSync(at(f)))), tokens = info.tokens, V = tokens.length, id = t => { const i = tokens.indexOf(t); if (i < 0) throw new Error('no piece ' + t); return i; };
 const raw = readFileSync(at(info.guide.name)), g = loadGuide(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), lists = load(readFileSync(at('words.txt'), 'utf8')), drugs = prepare(lists.drugs);
-is('size of the guide', [raw.length, old.guide], [info.guide.size, info.guide]);
+is('size of the guide', [raw.length, ...older.map(m => m.guide)], [info.guide.size, info.guide, info.guide]); is('all models use the same pieces', older.map(m => m.tokens), [tokens, tokens]);
 // ---- the safety rules, with whole words as pieces
 const words = ['<b>', '<s>', '</s>', '<u>'], piece = w => { let i = words.indexOf(w); if (i < 0) i = words.push(w) - 1; return i; };
 const path = t => Int16Array.from(t.split('|').flatMap(w => (w.trim() ? [piece('▁' + w.trim()), piece('▁' + w.trim()), 0] : [0, 0, 0]))), text = p => wordsOf(p, words).map(w => w.s).join(' ');
@@ -17,6 +17,7 @@ for (const [heard, guide, ...want] of [
   ['twice|daily', 'thrice|daily', 'twice daily', 'twice > twice'], ['hypotension', 'hypertension', 'hypotension', 'hypotension > hypotension'],
   ['left|side', 'right|side', 'left side', 'left > left'], ['no|clear', 'nu|clear', 'no clear', 'no > no'], ['not|seen', 'now|seen', 'not seen', 'not > not'],
   ['two|months', '2|months', '2 months'], ['third|February', '3rd|February', '3rd February'], // the same number, written in another way
+  ['26|December', '26th|December', '26th December'], ['2026|December', '2026th|December', '2026 December'], // a day may get its ending, a year never
   ['R|hydrocele', 'Right|hydrocele', 'Right hydrocele', 'R > Right'], ['fo|cycles', 'four|cycles', 'four cycles', 'fo > four'], // used, and shown to the doctor
   ['the| |wound', 'the|4|wound', 'the wound'], // never a number out of nothing
   ['TKR|done', 'BKR|done', 'TKR done', 'TKR > TKR'], ['Augmentin|given', 'argument|given', 'Augmentin given', 'Augmentin > Augmentin'],

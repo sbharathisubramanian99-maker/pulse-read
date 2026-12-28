@@ -8,8 +8,12 @@ check or approve this changed version. The recordings used for the training were
 - Eka Medical ASR evaluation dataset, ekacare/eka-medical-asr-evaluation-dataset, MIT licence. Speakers kept
   for testing were left out of the training.
 - Mozilla Common Voice, clips with an Indian English accent, CC0.
-- Practice sentences spoken by the Piper computer voices, which were made from the CMU ARCTIC, VCTK
-  (CC BY 4.0) and LibriTTS-R (CC BY 4.0) recordings. Some of the sentences come from mtsamples.com.
+- NPTEL lectures, CC BY 4.0 (dataset warisqr007/GAPS-nptel).
+- Practice sentences and medical terms spoken by the Piper computer voices, which were made from these
+  recordings: CMU ARCTIC, VCTK (CC BY 4.0), LibriTTS-R (CC BY 4.0), IndicVoices-R by AI4Bharat (CC BY 4.0,
+  two Telugu voices), a Nepali voice (CC0) and an Urdu voice (MIT licence). Some of the sentences come from
+  mtsamples.com and MedMCQA exam texts (Apache License 2.0), many Indian brand names from the
+  indian_drug_mcqa dataset by Eka Care (MIT licence).
 Anyone who uses or shares these files must follow the use restrictions in section 3.2 of those
 terms. Copies are in licences/HAI-DEF-TERMS.md and licences/HAI-DEF-PROHIBITED-USE.md.
 

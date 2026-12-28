@@ -1,6 +1,6 @@
 // Keeps the app working without internet, and stops it sending anything to other websites.
-const VERSION = 'app-11';
-const FILES = ['./', 'app.webmanifest', 'icon-192.png', 'js/old.js', 'js/app.js', 'js/note.js', 'js/notes.js', 'js/lock.js', 'js/commands.js', 'js/capture.js', 'js/mic.js', 'js/engine.js', 'js/audio.js', 'js/terms.js', 'js/check.js', 'js/guide.js', 'js/suggest.js', 'js/repair.js', 'js/british.js', 'model/model.json', 'model/model-1.json', 'model/words.txt',
+const VERSION = 'app-12';
+const FILES = ['./', 'app.webmanifest', 'icon-192.png', 'js/old.js', 'js/app.js', 'js/note.js', 'js/notes.js', 'js/lock.js', 'js/commands.js', 'js/capture.js', 'js/mic.js', 'js/engine.js', 'js/audio.js', 'js/terms.js', 'js/check.js', 'js/guide.js', 'js/suggest.js', 'js/repair.js', 'js/british.js', 'model/model.json', 'model/model-1.json', 'model/model-2.json', 'model/words.txt',
   'ort/ort.wasm.min.mjs', 'ort/ort-wasm-simd-threaded.mjs', 'ort/ort-wasm-simd-threaded.wasm', 'samples/sample.wav'];
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'";
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

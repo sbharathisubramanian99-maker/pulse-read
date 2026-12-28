@@ -70,7 +70,7 @@ const bare = w => w.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9%]+$/g, ''), show
 const marks = t => (t.toLowerCase().match(MARK) || []).map(w => NUMBER[w] ?? UNIT[w] ?? w);
 export function guarded(heard, path, tokens, level = () => 1, short = () => false, sure = () => true) {
   const A = wordsOf(heard, tokens), B = wordsOf(path, tokens), out = Int16Array.from(path), check = []; let i = 0, j = 0;
-  const facts = W => { const b = W.map(w => bare(w.s)); return { words: b, marks: marks(show(W)), drugs: b.filter(w => w && level(w) === 3), short: W.map(w => w.s.replace(/[.,;:]+$/, '')).filter(short), odd: b.filter(w => (/^[a-z'-]{2,}$/.test(w) && !level(w)) || /^[b-hj-z]$/.test(w)).length }; };
+  const facts = W => { const b = W.map(w => bare(w.s)); return { words: b, marks: marks(show(W)), drugs: b.filter(w => w && level(w) === 3), short: W.map(w => w.s.replace(/[.,;:]+$/, '')).filter(short), odd: b.filter(w => (/^[a-z'-]{2,}$/.test(w) && !level(w)) || /^[b-hj-z]$/.test(w) || /\d{3}(?:st|nd|rd|th)$/.test(w)).length }; };
   while (i < A.length || j < B.length) { // groups of words that share a piece of time
     const from = Math.min(A[i]?.a ?? 1e9, B[j]?.a ?? 1e9), i0 = i, j0 = j; let to = from;
     for (let more = true; more;) { more = false; while (i < A.length && A[i].a <= to) { to = Math.max(to, A[i++].z); more = true; } while (j < B.length && B[j].a <= to) { to = Math.max(to, B[j++].z); more = true; } }
