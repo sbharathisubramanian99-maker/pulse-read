@@ -4,7 +4,8 @@ Voice to text op notes that run on the phone, for Android (Chrome) and iPhone (S
 version: it has not been checked on enough phones to be used for patient records.
 
 - Speech is turned into text in the browser. The page is set to block connections to any other website.
-- Notes are saved only in the browser on the phone. They are not encrypted and not backed up.
+- Notes are saved only in the browser on the phone and are not backed up. With the optional PIN they are encrypted;
+  a forgotten PIN cannot be recovered. A short PIN keeps other people out, but not an expert who has the phone.
 - The speech model (154 MB) downloads once and is then kept on the phone.
 - No build step. Serve this folder over HTTPS, for example with GitHub Pages (branch `main`, folder `/`).
 - After changing any file listed in `sw.js`, raise `VERSION` there so that phones pick up the change.
@@ -12,7 +13,7 @@ version: it has not been checked on enough phones to be used for patient records
 | File | Purpose |
 |---|---|
 | `index.html`, `js/app.js` | The screen: note, saved notes, word fixes, templates, the doctor's own words, phone check |
-| `js/note.js`, `js/notes.js` | Templates, their headings and moving between them; saving on the phone |
+| `js/note.js`, `js/notes.js`, `js/lock.js` | Templates, their headings and moving between them; saving on the phone; the PIN lock |
 | `js/commands.js` | Spoken punctuation, layout and voice commands |
 | `js/check.js`, `model/words.txt` | Points out doubtful words and every drug name |
 | `js/suggest.js` | Suggests words that sound like a doubtful one. The doctor chooses; a drug name is never written by itself |

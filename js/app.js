@@ -3,6 +3,7 @@ import { FIRST, use, all, headings, tidy, unique, template, untouched, go, step,
 import { load, doubts, isDrug, level } from './check.js';
 import { listen } from './capture.js';
 import * as db from './notes.js';
+import { good } from './lock.js';
 
 const $ = id => document.getElementById(id), note = $('note'), wait = ms => new Promise(r => setTimeout(r, ms)), el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, more);
 const LINES = [
@@ -48,7 +49,8 @@ function undo() { const p = past.pop(); if (p) set(p[0], p[1][0]); }
 const caret = () => { if (document.activeElement === note) { at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; } };
 document.addEventListener('selectionchange', caret); for (const e of ['select', 'keyup', 'click']) note.addEventListener(e, caret);
 note.addEventListener('input', () => { if (!burst) { snap(); burst = true; } at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; changed(); buttons(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(true); save(); renew(); } }); addEventListener('pagehide', save);
+let away = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); stop(true); save(); renew(); } else if (away && Date.now() - away > 120000) lockNow(); }); addEventListener('pagehide', save);
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), mend = t => fixes.reduce((a, f) => a.replace(new RegExp(`(^|[^\\p{L}\\d])${esc(f.from)}(?![\\p{L}\\d])`, 'giu'), (_, b) => b + f.to), t);
 // Puts one piece of recognised speech into the note, at the place the user chose.
@@ -101,6 +103,52 @@ async function fill() {
 $('list').onclick = async () => { await save(); $('find').value = ''; $('gone').hidden = true; await fill(); $('notes').showModal(); };
 $('find').oninput = fill; $('notes-close').onclick = () => $('notes').close();
 $('back').onclick = async () => { if (dropped) await db.put(dropped); dropped = null; $('gone').hidden = true; fill(); };
+
+$('export').onclick = async () => { // all notes in one text file
+  await save(); const L = (await db.all()).filter(n => n.text.trim()); if (!L.length) { $('filed').textContent = 'There is no saved note yet.'; return; }
+  const f = new File([L.map(n => `${when(n.changed)}\n\n${n.text.trim()}\n`).join('\n----------\n\n')], `Pulse Read notes ${new Date().toLocaleDateString('en-CA')}.txt`, { type: 'text/plain' });
+  try {
+    if (/iPhone|iPad/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] });
+    else { const a = el('a', '', { href: URL.createObjectURL(f), download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+    $('filed').textContent = `${L.length} ${L.length > 1 ? 'notes' : 'note'} saved in one file. Anyone who has the file can read it.`;
+  } catch (e) { if (e.name !== 'AbortError') $('filed').textContent = 'The file could not be saved. Copy the notes one by one.'; }
+};
+
+// ---- PIN lock
+let tries = keep.get('tries', { n: 0, until: 0 }); const left = () => Math.max(0, Math.ceil((tries.until - Date.now()) / 1000));
+// Checks a PIN. After five wrong ones there is a waiting time, which doubles each time.
+async function tryPin(field, say, f) {
+  if (left()) { say(`Too many wrong tries. Wait ${left()} seconds.`); return false; }
+  say('Checking…'); const right = await f(field.value.trim()); field.value = '';
+  tries = right ? { n: 0, until: 0 } : { n: tries.n + 1, until: tries.n > 3 ? Date.now() + Math.min(300, 30 * 2 ** (tries.n - 4)) * 1000 : 0 }; keep.set('tries', tries); say(right ? '' : left() ? `Wrong PIN. Wait ${left()} seconds.` : 'Wrong PIN. Try again.'); return right;
+}
+let passed = null;
+function gate() { // nothing can be read or typed until the right PIN is given
+  const g = $('gate'), say = t => { $('g-msg').textContent = t; }; $('g-pin').value = ''; say(''); $('g-wipe').hidden = true; $('g-forgot').hidden = false; g.showModal(); $('g-pin').focus();
+  return new Promise(ok => { passed = () => { passed = null; g.close(); ok(); }; g.onclose = () => { if (passed) g.showModal(); };
+    $('g-form').onsubmit = async e => { e.preventDefault(); const b = $('g-open'); b.disabled = true; const right = await tryPin($('g-pin'), say, db.unlock); b.disabled = false; if (right) passed?.(); else $('g-pin').focus(); };
+    $('g-forgot').onclick = () => { say('Without the PIN nobody can open these notes. You can only delete them all and start again.'); $('g-forgot').hidden = true; $('g-wipe').hidden = false; };
+    $('g-wipe').onclick = async () => { if (!confirm('Delete all notes on this phone? This cannot be undone.')) return; await db.wipe(); tries = { n: 0, until: 0 }; keep.set('tries', tries); pinForm(); passed?.(); };
+  });
+}
+const reopen = async () => { let n = null; try { n = await db.get(keep.get('open', '')); } catch (e) { fail('notes', e); } show(n || blank()); };
+async function lockNow() {
+  if (passed || !(await db.hasPin().catch(() => false))) return; while (live) await wait(200); await save(); const id = cur.id;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close(); db.close(); dropped = null; $('saved').replaceChildren(); show(blank()); keep.set('open', id); await gate(); await reopen();
+}
+async function pinForm(msg = '') {
+  const on = await db.hasPin().catch(() => false); $('p-label').textContent = on ? 'Your PIN' : 'New PIN, 4 to 8 numbers'; $('p-again').hidden = on; $('p-now').hidden = !on; $('p-do').textContent = on ? 'Turn off' : 'Turn on'; $('p-a').value = $('p-b').value = '';
+  $('p-msg').textContent = msg || (on ? 'PIN lock is on.' : 'If you forget the PIN, nobody can bring your notes back.');
+}
+$('p-form').onsubmit = async e => {
+  e.preventDefault(); const a = $('p-a').value.trim(), say = t => { $('p-msg').textContent = t; }, b = $('p-do'); if (b.disabled) return; b.disabled = true;
+  try {
+    if (await db.hasPin()) { if (await tryPin($('p-a'), say, db.check)) { await save(); await db.dropPin(); await pinForm('PIN lock is off.'); } }
+    else if (!good(a)) say('Use 4 to 8 numbers.'); else if (a !== $('p-b').value.trim()) say('The two PINs are not the same.');
+    else { say('Locking your notes…'); await save(); await db.setPin(a); await pinForm('PIN lock is on. The app asks for the PIN when you open it, and after 2 minutes away.'); }
+  } catch (x) { fail('PIN', x); say('This did not work. Your notes are as they were.'); } b.disabled = false;
+};
+$('p-now').onclick = lockNow;
 
 // ---- words it keeps mishearing
 function listFixes() {
@@ -199,11 +247,15 @@ const on = {
   },
   error: m => { fail(m.where, m.message); },
 };
+// The first model is the best one. A phone that already has the earlier one keeps using it until the better one is downloaded.
+const MODELS = ['model.json', 'model-1.json']; let model = MODELS[0];
+const files = async m => { const i = await (await fetch('model/' + m)).json(); return [i.graph, ...i.parts].map(p => new URL('model/' + p.name, location.href).href); };
+const saved = () => caches.open('speech-model-v1'), stored = async (m = model) => { try { const c = await saved(); for (const f of await files(m)) if (!(await c.match(f))) return false; return true; } catch { return false; } };
 function boot(threads) {
   return new Promise((ok, no) => {
     worker?.terminate(); worker = new Worker(new URL('./engine.js', import.meta.url), { type: 'module' }); worker.onerror = e => no(new Error(e.message || 'the speech engine could not start'));
     worker.onmessage = ({ data: m }) => { if (m.type === 'ready') { facts.ready = m; ok(m); } else if (m.type === 'error' && m.where === 'init') no(new Error(m.message)); else on[m.type]?.(m); };
-    worker.postMessage({ type: 'init', threads, ...hears() });
+    worker.postMessage({ type: 'init', threads, model, ...hears() });
   });
 }
 async function clip() { // the sample recording
@@ -217,15 +269,22 @@ async function tune() {
   for (const n of [Math.min(4, cores), 2]) { if (tries.length && !(await stored())) break; await boot(n); status('Finding the fastest setting for this phone…', 'One time only, less than a minute.'); const a = await ask(c), b = await ask(c), m = a.ms < b.ms ? a : b; tries.push({ n, x: (m.audioS * 1000) / m.ms }); }
   const best = tries.reduce((a, b) => (b.x > a.x ? b : a)).n; if (best !== 2) await boot(best); keep.set('threads', best); keep.set('tries', tries.map(t => `${t.n} threads ${t.x.toFixed(1)}x`).join(', '));
 }
-async function start() {
+async function start(early) { // early: the model is on the phone, so speaking can begin before it is ready
   $('get').hidden = true; $('mic').hidden = false; $('mic').disabled = true; status('Getting ready…');
   try {
     const n = !isolated ? 1 : cores < 3 ? 2 : keep.get('threads', 0);
-    if (n) { const p = boot(n); if (keep.get('model', 0)) { ready = true; $('mic').disabled = false; status(''); } await p; } else await tune();
-    keep.set('model', 1); $('bar').hidden = true; if (!ready) { ready = true; $('mic').disabled = false; status('Ready.'); }
+    if (n) { const p = boot(n); if (early) { ready = true; $('mic').disabled = false; status(''); } await p; } else await tune();
+    $('bar').hidden = true; if (!ready) { ready = true; $('mic').disabled = false; status('Ready.'); } report();
+    if (model === MODELS[0]) saved().then(async c => { const now = await files(MODELS[0]); for (const f of await files(MODELS[1])) if (!now.includes(f)) await c.delete(f); }).catch(() => {}); return true; // the earlier model is not needed any more
   } catch (e) { ready = false; worker?.terminate(); worker = null; if (live) { live.mic?.close(); live = null; idle(); } $('bar').hidden = true; $('mic').hidden = true; $('get').hidden = false; $('get').textContent = 'Try again'; fail('starting', e); }
   report();
 }
+$('better').lastElementChild.onclick = async ({ target: b }) => {
+  const t = $('better').firstElementChild, w = new Worker(new URL('./engine.js', import.meta.url), { type: 'module' }); b.disabled = true; t.textContent = 'Downloading…';
+  const ok = await new Promise(ok => { w.onerror = () => ok(false); w.onmessage = ({ data: m }) => { if (m.type === 'progress') t.textContent = `Downloading… ${Math.floor((m.done / m.total) * 100)}%. You can go on working.`; else if (m.type === 'saved') ok(true); else if (m.type === 'error') { (facts.errors ||= []).push(`${m.where}: ${m.message}`); ok(false); } }; w.postMessage({ type: 'save', model: MODELS[0] }); });
+  w.terminate(); while (live) await wait(500); b.disabled = false; $('better').hidden = ok; t.textContent = 'The download stopped. The earlier model still works.'; b.textContent = 'Try again';
+  if (ok) { ready = false; model = MODELS[0]; if (!(await start())) { model = MODELS[1]; await start(true); $('better').hidden = false; } } report();
+};
 $('get').onclick = () => { navigator.storage?.persist?.().then(p => { facts.persist = p; report(); }).catch(() => {}); start(); };
 
 // ---- speaking
@@ -252,8 +311,8 @@ for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value 
 // ---- phone check
 LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 5', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
-  if (r) L.push(`Model: ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB`);
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 6', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier'}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
   if (f.again) L.push(`Read again: ${f.again.n} sentences, ${(f.again.ms / f.again.n / 1000).toFixed(1)} s each`); if (f.ends) L.push(`Wait after Stop: ${f.ends.join(', ')} s`);
@@ -265,12 +324,14 @@ $('sample').onclick = async () => { if (!ready || live) return; $('sample').disa
 // ---- offline use, updates and start
 let fresh = false;
 function renew() { if (fresh && !live && !document.querySelector('dialog[open]') && (document.hidden || document.activeElement !== note)) { fresh = false; save().then(() => location.reload()); } }
-const had = !!navigator.serviceWorker?.controller, stored = async () => { try { return (await (await caches.open('speech-model-v1')).keys()).length > 8; } catch { return false; } };
+const had = !!navigator.serviceWorker?.controller;
 navigator.serviceWorker?.register('sw.js').catch(e => (facts.errors ||= []).push('offline use: ' + e.message));
 navigator.serviceWorker?.addEventListener('controllerchange', () => { let once = '1'; try { once = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', '1'); } catch {} if (had) { fresh = true; renew(); } else if (!isolated && !worker && !once) location.reload(); });
 (async () => {
-  begins(); form(0); let n = null; try { n = await db.get(keep.get('open', '')); } catch (e) { fail('notes', e); } show(n || blank()); report();
-  if (await stored()) { keep.set('model', 1); return start(); }
-  keep.set('model', 0); $('mic').hidden = true; $('get').hidden = false; status('The speech model must be downloaded once.', 'Use Wi-Fi. After that it works without internet.');
+  begins(); form(0); const id = keep.get('open', ''); show(blank()); keep.set('open', id); pinForm(); report();
+  if (await db.isLocked().catch(() => false)) gate().then(reopen); else await reopen();
+  if (await stored()) return start(true);
+  if (await stored(MODELS[1])) { model = MODELS[1]; $('better').hidden = false; return start(true); }
+  $('mic').hidden = true; $('get').hidden = false; status('The speech model must be downloaded once.', 'Use Wi-Fi. After that it works without internet.');
   if (!isolated && navigator.serviceWorker && !had) { $('get').disabled = true; await wait(9000); $('get').disabled = false; } // the page reloads itself once here to switch on fast mode
 })();

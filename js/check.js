@@ -6,6 +6,7 @@ export function load(text) {
   const L = text.trim().split('\n').map(l => l.split(' ')); common = new Set([...L[0], ...L[1]]); known = new Set([...common, ...L[2], ...L[3]]); drugs = new Set([...L[4], ...L[5]]);
   return { first: [...L[4], ...L[0]], rest: [...L[2], ...L[5]] }; // for suggestions
 }
+const PORTS = new Set([2, 3, 5, 8, 10, 11, 12, 13, 15]); // sizes in mm that ports are made in; "110 mm port" was heard wrongly
 const parts = w => w.toLowerCase().replace(/['’]s$/, '').split(/['’]/).filter(Boolean);
 export const isDrug = w => !!drugs && w.toLowerCase().split(/[^a-z]+/).some(p => drugs.has(p));
 export const isKnown = w => !known || SHORTS.has(w) || parts(w).every(p => known.has(p) || drugs.has(p) || /^[ai]$/.test(p));
@@ -19,6 +20,7 @@ export function doubts(text, mine = [], fine = [], guesses = []) {
     if (!drug && w.length === 1 && (/^x$/i.test(w) || /\d\s?$/.test(text.slice(Math.max(0, m.index - 2), m.index)) || /^[A-Z]$/.test(w))) continue; // units such as 1 g, and initials
     seen.add(k); out.push({ word: w, at: m.index, drug });
   }
+  for (const m of text.matchAll(/(\d+(?:\.\d+)?) ?mm\b(?=(?: (?!(?:near|from|the|at|to|of|below|above|away|through|via|in|on|for|with)\b)[a-z]+){0,3} (?:ports?|trocars?)\b)/gi)) { const k = m[0].toLowerCase(); if (!PORTS.has(+m[1]) && !seen.has(k)) { seen.add(k); out.push({ word: m[0], at: m.index }); } }
   for (const g of new Set(guesses)) { const at = text.search(new RegExp(`(?<![A-Za-z])${g.replace(/[^A-Za-z0-9 ]/g, '\\$&')}(?![A-Za-z])`)); if (at >= 0 && !seen.has(g.toLowerCase())) { seen.add(g.toLowerCase()); out.push({ word: g, at, guess: true }); } }
   return out;
 }

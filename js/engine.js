@@ -42,8 +42,15 @@ async function small(name) { // a small file, with a few more tries when the con
   for (let i = 1; ; i++) try { const r = await fetch(new URL(name, BASE)); if (!r.ok) throw new Error('Download failed (' + r.status + ')'); return await r.text(); } catch (e) { if (i === 4) throw e; await new Promise(r => setTimeout(r, 800 * i)); }
 }
 
+// Saves a newer model on the phone, one part at a time, while the present one keeps working.
+async function getAll(name) {
+  const info = JSON.parse(await small('model/' + name)), store = await caches.open(CACHE); let at = 0;
+  for (const p of [info.graph, ...info.parts]) { await getPart(p, new Uint8Array(p.size), store, n => postMessage({ type: 'progress', done: at + n, total: info.graph.size + info.size })); at += p.size; if (!(await store.match(new URL('model/' + p.name, BASE).href))) throw new Error('This phone has no room for the model'); }
+  postMessage({ type: 'saved' });
+}
+
 async function init(o) {
-  const t0 = performance.now(), info = JSON.parse(await small('model/model.json')); lists = load(await small('model/words.txt'));
+  const t0 = performance.now(), info = JSON.parse(await small('model/' + (o.model || 'model.json'))); lists = load(await small('model/words.txt'));
   const store = await caches.open(CACHE).catch(() => null), graph = new Uint8Array(info.graph.size);
   let weights = new Uint8Array(info.size), at = 0, fetched = await getPart(info.graph, graph, store, () => {});
   for (const p of info.parts) {
@@ -141,4 +148,5 @@ self.onmessage = ({ data: m }) => {
   else if (m.type === 'words') { own = m.words; more = m.more; learn(); }
   else if (m.type === 'ideas') { let list = []; try { list = ideas(m.word); } catch {} postMessage({ type: 'ideas', word: m.word, list }); }
   else if (m.type === 'clip') queue(m.data, m.rate, m.id);
+  else if (m.type === 'save') getAll(m.model).catch(e => postMessage({ type: 'error', where: 'saving', message: String(e?.message || e) }));
 };

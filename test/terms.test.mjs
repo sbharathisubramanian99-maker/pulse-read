@@ -15,6 +15,7 @@ to('PCD shows no residual disease', 'PET CT shows no residual disease'); same('P
 is('levels', ['ceftriaxone', 'Lyrica', 'CRS', 'the', 'lab', 'lats', 'delab'].map(level), [3, 3, 2, 2, 2, 1, 0]);
 for (const w of ['LUTS', 'CRS', 'HIPEC', 'MRM', 'SLNB', 'NACT', 'CTRT', 'PCNL', 'RIRS', 'TDS', 'POD']) is('known short form ' + w, SHORTS.has(w), true);
 is('short forms are not pointed out', doubts('D lap done, planned for CRS and HIPEC. Known case of LUTS. Lap chole done POD 1.').length, 0);
+is('impossible port size is pointed out', [doubts('A 110 mm umbilical port was inserted.').map(d => d.word), doubts('A 10 mm umbilical port and two 5 mm working ports were placed. A 40 mm stone near the port site.').map(d => d.word)], [['110 mm'], []]);
 is('unknown short form is pointed out', doubts('SSD applied').map(d => d.word), ['SSD']);
 is('a guess is pointed out until confirmed', [doubts('CRS done', [], [], ['CRS']).map(d => [d.word, d.at, d.guess]), doubts('CRS done', [], ['CRS'], ['CRS']), doubts('ACRS done', ['ACRS'], [], ['CRS'])], [[['CRS', 0, true]], [], []]);
 // Choosing between what was heard and a term

@@ -1,0 +1,15 @@
+import * as lock from '../js/lock.js';
+let bad = 0; const is = (n, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; console.log('FAIL', n, '\n  got ', JSON.stringify(a), '\n  want', JSON.stringify(b)); } };
+const key = await lock.make(), n = { id: 'a1', text: 'PET CT done in December 2026.\nबायोप्सी', made: 1, changed: 2, copied: false, guess: ['PET CT'] };
+const s = await lock.seal(key, n), t = JSON.stringify([...s.box.data]) + JSON.stringify({ ...s, box: 0 });
+is('a locked note opens again unchanged', await lock.open(key, s), n);
+is('a locked note shows no words', [Object.keys(s).sort(), new TextDecoder().decode(s.box.data).includes('PET'), t.includes('PET')], [['box', 'changed', 'id'], false, false]);
+is('an open note is returned as it is', await lock.open(null, n), n);
+const r = await lock.wrap(key, '482915');
+is('the right PIN opens the notes', await lock.open(await lock.unwrap(r, '482915'), s), n);
+is('a wrong PIN opens nothing', [await lock.unwrap(r, '482916'), await lock.unwrap(r, ''), await lock.unwrap(r, '4829150')], [null, null, null]);
+is('another key does not open the note', await lock.open(await lock.make(), s).then(() => 'opened', () => 'closed'), 'closed');
+const r2 = await lock.wrap(key, '1357'); is('changing the PIN keeps the notes', [await lock.unwrap(r2, '482915'), (await lock.open(await lock.unwrap(r2, '1357'), s)).text], [null, n.text]);
+is('two locks never look the same', [...r.salt].join() === [...r2.salt].join(), false);
+is('which PINs are allowed', ['1234', '12345678', '123', '123456789', '12a4', ''].map(lock.good), [true, true, false, false, false, false]);
+console.log(bad ? bad + ' FAILED' : 'all lock tests pass'); process.exitCode = bad ? 1 : 0;
