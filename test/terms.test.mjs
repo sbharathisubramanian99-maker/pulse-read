@@ -46,6 +46,8 @@ is('one wrong word in a set phrase', pick('Port painted and draped', hit('parts 
   is('a clear date stays', day(['1'], ['2'], ['th']), { text: 'Review on 12th January 2026', guess: [] });
   is('a day that does not exist is replaced by its sound', [day(['2'], ['7', { 2: -1.5 }], ['nd']), day(['3', { 2: -1 }], ['8'], ['th'])], [{ text: 'Review on 22nd January 2026', guess: [['27nd', '22nd']] }, { text: 'Review on 28th January 2026', guess: [['38th', '28th']] }]);
   is('20th and 28th sound nearly the same: the doctor is asked', day(['2'], ['8', { 0: -4 }], ['th']), { text: 'Review on 28th January 2026', guess: [['28th', '28th']] });
+  const cc = [[S + 'I', { [S + 'S']: -0.8 }], [S + 'C', { C: -0.8 }], ['C']]; // the doctor confirmed that "I CC" was SCC
+  is('SCC, but 1 cc of a liquid stays', [say('Biopsy shows', ...cc, 'of tongue').text, say('Known case of', ...cc).text, say(...cc, 'of methylene blue injected').text, say('Injected', ...cc, 'around the areola').text, say('Injected', [S], ['1', { [S + 'S']: -0.8 }], [S + 'C', { C: -0.8 }], ['C'], 'of dye').text], ['Biopsy shows SCC of tongue', 'Known case of SCC', 'I CC of methylene blue injected', 'Injected I CC around the areola', 'Injected 1 CC of dye']);
   is('cancer terms', [say('Welldifferentiated carcinoma').text, say('ER PR and HER2 negative').text, say('no liver metastasis').text, say('Ki', ['-'], ['6'], ['7'], 'is').text], ['Well differentiated carcinoma', 'ER PR and HER2 negative', 'no liver metastasis', 'Ki-67 is']); }
 is('no month out of nothing', pick('.', hit('in January', 0, 0, 3)), '.'); is('may stays a word', pick('may be done', hit('May', 0, 0, 0.1)), 'may be done');
 console.log(bad ? bad + ' FAILED' : 'all term tests pass'); process.exit(bad ? 1 : 0);

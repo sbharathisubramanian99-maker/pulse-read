@@ -108,6 +108,7 @@ const drugPlace = (h, words) => { const at = k => words[k]?.s || '', next = at(h
 const SPOKEN_FORM = new Set('HIPEC LUTS TEP TAPP IPOM MIPH LAR ULAR GIST BIRADS TIRADS PIRADS TRUS RIRS RARP CABG FESS TURP TURBT VATS LEEP LLETZ LIMA ECMO ECOG TLIF SICS PCOS PCOD NACT AIDS ELAPE PIPEC TACE ALPPS LAMN KRAS NRAS BRAF DOTATATE DOTANOC RECIST FOLFOX FOLFIRI FOLFIRINOX CAPOX XELOX GEMOX PICC'.split(' '));
 const letters = h => /^[A-Z]{2,}$/.test(h.term.write) && !SPOKEN_FORM.has(h.term.write);
 const spelled = said => (said.match(/[A-Z]/g) || []).length > 1 || /(?:^| )(?![bcfgps]l|[bcdfgpt]r|[cgpstw]h|kn|gn|ps|pn|s[ckmnpqtw]|[dt]w|wr|rh)[b-df-hj-np-tv-xz]{2}/i.test(said);
+const GIVEN = /^(?:inject(?:ed)?|instill?(?:ed)?|infiltrated?|given|gave|aspirated?|drained?|diluted?|with|about|around|approximately|only|another)$/i, LIQUID = /^(?:of |in )?(?:normal |sterile |distilled |local |patent |indo)?(?:saline|dye|methylene|blue|isosulfan|cyanine|ICG|lignocaine|lidocaine|xylocaine|bupivacaine|adrenaline|water|air|blood|pus|fluid|contrast|heparin|an[ae]+sthetic|radio\w+|solution|glue)\b/i;
 const KEEP = /^(left|right|bilateral|no|not|nil|without|.*\d.*)$/i; // words that must never be replaced by a different one
 
 // lp: log probabilities, T frames of V pieces. Pieces 0 to 3 are silent. Returns the words as the model
@@ -173,6 +174,7 @@ export function choose({ words, hits: all }, { whole = 12, part = 7, per = 2, ma
     if (h.term.day) { const next = h.to + 1, month = isMonth(words[next]?.s) || all.some(o => o.from === next && o.cost <= 9 && isMonth(o.term.write)), year = month && words[next + 1]?.year, on = /^(?:on|dated)$/i.test(words[h.from - 1]?.s || '') || /^on /.test(h.term.write);
       limit = !month ? -1 : L.includes(0) ? 9 : year && !L.includes(3) && (on || !BEFORE.test(said)) ? (on ? 10 : 7) : 2; } // "review on felt January 2027" can only be a day
     if (!same && BUILT.has(h.term.write) && (drugPlace(h, words) || (letters(h) && !spelled(said)))) limit = -1; else if (!same && h.term.size < 5 && SPOKEN_FORM.has(h.term.write) && h.term.write !== 'LUTS' && !spelled(said)) limit = Math.min(limit, 3);
+    if (/^(?:I|one) ?CC[.,]?$/i.test(said) && (GIVEN.test(words[h.from - 1]?.s || '') || LIQUID.test(words.slice(h.to + 1, h.to + 5).map(w => w.s).join(' ')))) limit = -1; // 1 cc of a liquid, not SCC
     return { ...h, said, same, full, limit, date, kept: list.some(w => KEEP.test(w.replace(/[^\w]/g, ''))) };
   });
   const good = hits.filter(h => (h.same || !hits.some(o => o.same && o.term.key === h.term.key && o.from <= h.from && o.to >= h.to)) && !(lone(h.term.write) && !h.date) && (h.full || h.term.write[0] !== '{') && (h.same || (h.cost <= h.limit && !h.kept))
