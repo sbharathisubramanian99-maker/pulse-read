@@ -213,7 +213,17 @@ export function read(list, lp, T, V, tokens, { log = [], seen, path, check = [],
   seen?.(f.words); const plain = choose(f, { ...o, log }), r = around(plain), mended = mend(f.words.filter(w => w.s)).filter(([a, b]) => { const was = r.text; r.text = was.replace(new RegExp(`(?<![A-Za-z])${a}(?![A-Za-z])`, 'g'), b); return r.text !== was; });
   return { text: r.text, guess: [...mended, ...log.filter(h => !h.same && h.write[0] !== '{' && !((isMonth(h.write) || h.term.day) && h.cost < 2)).map(h => (isMonth(h.write) ? { ...h, write: h.write.replace('in ', '') } : h)).map(h => [h.said, h.write]), ...r.guess, ...check] };
 }
+// Ports are made in few sizes (mm). "Three 8 mm ports" is often heard as "38 mm ports", and "a 10 mm port" as "18 mm port". What is written instead is shown under Check.
+export const PORTS = new Set([2, 3, 5, 8, 10, 11, 12, 13, 15]); const COUNT = { 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
+const PORT = /(?<![\d.×x])(?<![\d×x] )(\b(?:an?|one|two|three|four|five|six|the) )?\b(\d{2,3}) ?mm\b(?=(?: (?!(?:near|from|the|at|to|of|below|above|away|through|via|in|on|for|with|and|by)\b)[A-Za-z]+){0,3} (?:port|trocar)(s?)\b)/gi;
+export function ports(text) {
+  const guess = [], now = text.replace(PORT, (all, before, n, many, at) => {
+    const size = n.slice(1), put = before || PORTS.has(+n) ? '' : many ? (COUNT[n[0]] && size[0] !== '0' && PORTS.has(+size) ? `${COUNT[n[0]]} ${size} mm` : '') : /^(?:18|81|88|110|810|880)$/.test(n) ? 'a 10 mm' : '';
+    if (!put) return all; guess.push([`${n} mm`, put]); return /[.?!]\s*$/.test(text.slice(0, at)) ? put[0].toUpperCase() + put.slice(1) : put;
+  });
+  return { text: now, guess };
+}
 export function around(text) {
   const guess = []; for (const [say, write, short] of AROUND) text = text.replace(say, (...m) => { const now = write.replace('$1', m[1] ?? ''); if (short && flat(now) !== flat(m[0])) guess.push([m[0].trim(), short]); return now; });
-  return { text, guess };
+  const p = ports(text); return { text: p.text, guess: [...guess, ...p.guess] };
 }

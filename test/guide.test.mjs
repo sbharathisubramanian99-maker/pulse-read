@@ -4,9 +4,9 @@ import { SHORTS } from '../js/terms.js';
 import { prepare, clearly } from '../js/suggest.js';
 import { readFileSync } from 'fs';
 let bad = 0; const is = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAILED', name, '\n  got ', JSON.stringify(got), '\n  want', JSON.stringify(want)); } };
-const at = p => new URL('../model/' + p, import.meta.url), info = JSON.parse(readFileSync(at('model.json'))), older = ['model-1.json', 'model-2.json'].map(f => JSON.parse(readFileSync(at(f)))), tokens = info.tokens, V = tokens.length, id = t => { const i = tokens.indexOf(t); if (i < 0) throw new Error('no piece ' + t); return i; };
+const at = p => new URL('../model/' + p, import.meta.url), info = JSON.parse(readFileSync(at('model.json'))), older = ['model-1.json', 'model-2.json', 'model-3.json'].map(f => JSON.parse(readFileSync(at(f)))), tokens = info.tokens, V = tokens.length, id = t => { const i = tokens.indexOf(t); if (i < 0) throw new Error('no piece ' + t); return i; };
 const raw = readFileSync(at(info.guide.name)), g = loadGuide(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), lists = load(readFileSync(at('words.txt'), 'utf8')), drugs = prepare(lists.drugs);
-is('size of the guide', [raw.length, ...older.map(m => m.guide)], [info.guide.size, info.guide, info.guide]); is('all models use the same pieces', older.map(m => m.tokens), [tokens, tokens]);
+is('size of the guide', raw.length, info.guide.size); older.forEach((m, i) => { const same = x => JSON.stringify(x[0]) === JSON.stringify(x[1]); is(`earlier model ${i + 1} uses the same guide and pieces`, [same([m.guide, info.guide]), same([m.tokens, tokens]), m.id !== info.id], [true, true, true]); });
 // ---- the safety rules, with whole words as pieces
 const words = ['<b>', '<s>', '</s>', '<u>'], piece = w => { let i = words.indexOf(w); if (i < 0) i = words.push(w) - 1; return i; };
 const path = t => Int16Array.from(t.split('|').flatMap(w => (w.trim() ? [piece('▁' + w.trim()), piece('▁' + w.trim()), 0] : [0, 0, 0]))), text = p => wordsOf(p, words).map(w => w.s).join(' ');

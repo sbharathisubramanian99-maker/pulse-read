@@ -99,7 +99,7 @@ export const stages = t => t
 const NUMBER = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
 // Tidies a piece of text: joined words, ages, numbers before units, British spelling, sizes and sutures.
 export function polish(t) {
-  t = stages(t).replace(/\b(injection|tablet|syrup)(?=[a-z]{4})/gi, '$1 ').replace(/\b(\d{1,2})o(st|nd|rd|th)\b/g, '$1$2').replace(/\b(\d{1,3})[ -]?y(?:ea?|a)rs?[ -]old\b/gi, '$1 year old')
+  t = stages(t).replace(/\b(injection|tablet|syrup)(?=[a-z]{4})/gi, '$1 ').replace(/\b(\d{1,2})o(st|nd|rd|th)\b/g, '$1$2').replace(/\b((?:19|20)\d\d),? (?:st|nd|rd|th) (?=(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)/g, '$1 ').replace(/\b(\d{1,3})[ -]?y(?:ea?|a)rs?[ -]old\b/gi, '$1 year old')
     .replace(new RegExp(`\\b(${NUMBER.join('|')})(?= (?:hours?|days?|weeks?|months?|years?|minutes?|cycles?|fractions?|units?|cm|mm|ml|litres?|liters?|mg|g|kg)\\b)`, 'gi'), w => NUMBER.indexOf(w.toLowerCase()) + 1);
   return t.replace(/[A-Za-z]+/g, w => { const u = UK[w.toLowerCase()]; return !u ? (isDrug(w) ? w : british(w, isKnown)) : w[0] === w[0].toUpperCase() ? u[0].toUpperCase() + u.slice(1) : u; })
     .replace(/(\d)\s*x\s*(?=\d)/g, '$1 × ').replace(new RegExp(`\\b([1-9])[ -]?0 (?=(?:${SUTURE})\\b)`, 'gi'), '$1-0 ');
