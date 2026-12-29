@@ -4,6 +4,7 @@ import { load, doubts, isDrug, level } from './check.js';
 import { listen } from './capture.js';
 import * as db from './notes.js';
 import { good } from './lock.js';
+import { NEW, NAME, atOld } from './link.js';
 
 const $ = id => document.getElementById(id), note = $('note'), wait = ms => new Promise(r => setTimeout(r, ms)), el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, more);
 const LINES = [
@@ -325,7 +326,7 @@ for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value 
 // ---- phone check
 LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); const say = el('p', Array.isArray(t) ? t[1] : t); if (Array.isArray(t)) say.prepend(el('small', t[0])); li.append(say, b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 15', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 16', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
   if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier, ' + model}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
@@ -341,11 +342,16 @@ function renew() { if (fresh && !live && !document.querySelector('dialog[open]')
 const had = !!navigator.serviceWorker?.controller;
 navigator.serviceWorker?.register('sw.js').catch(e => (facts.errors ||= []).push('offline use: ' + e.message));
 navigator.serviceWorker?.addEventListener('controllerchange', () => { let once = '1'; try { once = sessionStorage.getItem('fresh'); sessionStorage.setItem('fresh', '1'); } catch {} if (had) { fresh = true; renew(); } else if (!isolated && !worker && !once) location.reload(); });
+// The old link: offers the move, and leads to the new link once everything is there. "?old" still shows what was left behind.
+if (atOld) { const been = keep.get('moved'); if (been && location.search !== '?old') location.replace(NEW + '/'); $('moved').hidden = false; $('moved').firstChild.replaceChildren(been ? 'Your notes are now at ' : 'Pulse Read has a new link: ', el('b', NAME), been ? '. These are the old copies.' : ''); $('moved').lastChild.textContent = been ? 'Open the new link' : 'Move my notes'; $('moved').lastChild.onclick = async () => { await stop(true); await save(); location.href = been ? NEW + '/' : 'move.html'; }; }
 (async () => {
   begins(); form(0); const id = keep.get('open', ''); show(blank()); keep.set('open', id); pinForm(); report();
   if (await db.isLocked().catch(() => false)) gate().then(reopen); else await reopen();
   if (window.tooOld) return; // js/old.js has said what to do
-  for (const m of MODELS) if (await stored(m)) { model = m; $('better').hidden = m === MODELS[0]; return start(true); }
+  for (const m of MODELS) if (await stored(m)) {
+    model = m; $('better').hidden = m === MODELS[0]; if (!isolated && navigator.serviceWorker && !had) { status('Getting ready…'); await wait(9000); } // first time at a new link, with the model already here: the page reloads itself once to switch on fast mode
+    return start(true);
+  }
   $('mic').hidden = true; $('get').hidden = false; status('The speech model must be downloaded once.', 'Use Wi-Fi. After that it works without internet.');
   if (!isolated && navigator.serviceWorker && !had) { $('get').disabled = true; await wait(9000); $('get').disabled = false; } // the page reloads itself once here to switch on fast mode
 })();
