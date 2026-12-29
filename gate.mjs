@@ -1,0 +1,17 @@
+// Dictations of real speakers with other people talking in the same room: which pieces does the app read, and which does it leave out?
+import fs from 'fs';import {Splitter} from '/home/user/pulse-read/js/audio.js';const Old=process.env.OLD?(await import('./audio12.js')).Splitter:null;
+let seed=7;const rnd=()=>{seed=(seed+0x6D2B79F5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296},pick=a=>a[Math.floor(rnd()*a.length)];
+const open=n=>({J:JSON.parse(fs.readFileSync(`tr/${n}.json`)),f:fs.openSync(`tr/${n}.i16`,'r')}),wav=(S,r)=>{const b=Buffer.alloc(r.n*2);fs.readSync(S.f,b,0,r.n*2,r.at*2);const x=new Float32Array(r.n);for(let i=0;i<r.n;i++)x[i]=b.readInt16LE(i*2)/32768;return x};
+const E=[0,1,2,3].map(k=>open('eka-'+k)),C=open('cv-3'),by={};E.forEach(S=>S.J.forEach(r=>{if(r.n>16000*1.2&&r.n<16000*9)(by[r.sp]||=[]).push([S,r])}));const sp=Object.values(by).filter(v=>v.length>=8).slice(0,24);
+const loud=x=>{const l=[];for(let i=0;i+480<=x.length;i+=480){let e=0;for(let j=i;j<i+480;j++)e+=x[j]*x[j];l.push(Math.sqrt(e/480))}l.sort((a,b)=>a-b);return l[Math.floor(l.length*.9)]};
+const far=(x)=>{const y=new Float32Array(x.length);let p=0;const d=[[701,.5],[1583,.4],[2711,.3],[4211,.2],[6101,.15]];for(let i=0;i<x.length;i++){let s=x[i];for(const[a,g]of d)if(i>=a)s+=g*x[i-a];p+=.55*(s-p);y[i]=p}return y};
+for(const db of (process.argv[2]||'99,26,22,18,14,10').split(',').map(Number)){const lostAt=[];let own=0,kept=0,lost=0,typed=0,left=0,total=0,np=0,badfar=0,longest=0;seed=7;
+ for(const v of sp){const parts=[],mark=[];let N=0;const seq=[];for(let k=0;k<8;k++){const[S,r]=pick(v),x=wav(S,r),g=.1*10**((rnd()*8-4)/20)/loud(x),pause=Math.floor(16000*(1+rnd()*1.6));seq.push([N,x,g]);N+=x.length+pause}N+=16000*3;
+  const a=new Float32Array(N),is=new Uint8Array(Math.ceil(N/480));for(const[o,x,g]of seq){for(let i=0;i<x.length;i++)a[o+i]+=x[i]*g;const t=loud(x)*g*.18;for(let f=Math.ceil(o/480);(f+1)*480<=o+x.length;f++){let e=0;for(let j=f*480;j<(f+1)*480;j++)e+=a[j]*a[j];if(Math.sqrt(e/480)>t)is[f]=1}}
+  if(db<99){let o=16000*0;while(o<N){const x=far(wav(C,pick(C.J))),g=.1*10**(-db/20)/loud(x);for(let i=0;i<x.length&&o+i<N;i++)a[o+i]+=x[i]*g;o+=x.length+Math.floor(16000*rnd()*1.2)}}
+  for(let i=0;i<N;i++)a[i]+=(rnd()-.5)*.0012;
+  const s=new (Old||Splitter)(16000),got=new Uint8Array(is.length),tag=new Float32Array(N);let at=0;const out=[];// find where each piece came from by its first samples
+  const idx=p=>{for(let i=at;i+p.length<=N+480;i+=1){if(a[i]===p[0]&&a[i+1]===p[1]&&a[i+7]===p[7]&&a[i+50]===p[50])return i}return -1};
+  const take=p=>{const i=idx(p);if(i<0){console.log('piece not found');return}at=i+Math.floor(p.length*.5);np++;let mine=0;for(let f=Math.ceil(i/480);(f+1)*480<=i+p.length;f++)if(is[f]){mine++;if(!p.far)got[f]=1}if(p.far){left++;if(mine>6)badfar++}else if(mine<4)typed++;longest=Math.max(longest,p.length/16000)};
+  for(let i=0;i<N;i+=1600)s.push(a.slice(i,i+1600)).forEach(take);const e=s.end();if(e)take(e);for(let f=0;f<is.length;f++)if(is[f]){own++;kept+=got[f];lost=got[f]?0:lost+1;if(lost===7)lostAt.push(f)}else if(lost<7||!is[f+3])lost=0}
+ console.log(`other voices ${db===99?'none    ':db+' dB lower'}: doctor's speech read ${(100*kept/own).toFixed(1)}%, pieces ${np}, only other voices typed ${typed}, left out ${left}, of these with the doctor's words ${badfar}, longest piece ${longest.toFixed(0)} s, places where the doctor's words were lost ${lostAt.length}`)}

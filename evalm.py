@@ -68,6 +68,13 @@ for w in which:
     if w[:2] in("te","tu"):
         q=[r for r in (te if w[:2]=="te" else tu) if r["err"][0]<=max(3,.8*r["err"][1])]; W=[E.wav(r) for r in q]; W=[x/max(1e-4,np.abs(x).max())*.4 for x in W]; W=[np.pad(x,2400) for x in W]
         if w.endswith("noise"): W=[(lambda y:x+y*(np.sqrt((x**2).mean())/(np.sqrt((y**2).mean())+1e-6)*10**(-10/20)))(noise(R,len(x),E)) for x in W]
+        if "talk" in w: # one or two other people talking in the same room, by speakers that were never used in training
+            from data3 import far; db=float(w.split("talk")[1] or 10); CV=Set(["cv-3"]); old={r["sp"] for n in ("cv-1","cv-2") for r in json.load(open(f"tr/{n}.t.json"))}; o=[r for r in CV.R if r["sp"] not in old and r["n"]>16000*2]; Q=[]
+            for x in W:
+                x=np.pad(x,(int(16000*.8),int(16000*.8))); y=np.zeros(len(x),"float32")
+                for _ in range(R.choice([1,1,2])): a=CV.wav(R.choice(o)); a=np.tile(a,len(x)//len(a)+2)[R.randrange(len(a)):][:len(x)]; y+=a/max(1e-4,np.sqrt((a**2).mean()))
+                y=far(R,y); s=np.sqrt((x**2).mean()*len(x)/max(1,len(x)-25600-4800)); Q.append((x+y*(s/(np.sqrt((y**2).mean())+1e-6)*10**(-db/20))).astype("float32"))
+            W=Q
         if w.endswith("cut"): # every quiet place becomes a pause, each part is read alone
             P=[];own=[]
             for i,r in enumerate(q):

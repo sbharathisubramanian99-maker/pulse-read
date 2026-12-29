@@ -27,6 +27,9 @@ it the scripts create `tr/` (practice speech), `txt/` (texts), `ev/` (saved scor
 3. `targets.py`, then `targets2.py <sets>`: match words and sound, keep the way the model writes. `CK=<model>` uses a trained model for it.
 4. `train.py a 750 ...`, `train.py b 1500 8e-5 ck/a-250.pt` (published as `p2`), then `train2.py c 3000 8e-5 ck/b-1500.pt`
    (published as `p3`). The full-size weights are not kept here; the published 8-bit file scores the same.
+   Third round: `gen3.py`, `gen4.py` (cancer words, stages, dates), `synth3.py`, `synth4.py`, `fix2.py` (corrects misspelled lines of the
+   second set), targets with `CK=ck/c-3000.pt`, then `train3.py d 3000 8e-5 ck/c-3000.pt`. It uses `data3.py`, which adds other people
+   talking far from the phone.
 5. `evalm.py <model> <share of the new weights> tu,tucut` compares models on the tuning speakers. Look at the exam speakers
    (`te`, `tecut`, `tenoise`, `cv`) only once, for the chosen model. `heldt.py` makes a test of words that were never practised.
 6. `export.py` and `mk8.py` write the 8-bit model, `pack.py <file> <folder> <prefix>` cuts it into parts and writes `model.json`.
@@ -41,3 +44,12 @@ it the scripts create `tr/` (practice speech), `txt/` (texts), `ev/` (saved scor
 `more/` holds the hand-made lists of operative terms and drug names, `lines/` the test sentences and the added pronunciations.
 
 The sources and licences are in `NOTICE` on the `main` branch. The speech model is under the Health AI Developer Foundations terms.
+
+## Newer tests
+
+| Script | What it answers |
+|---|---|
+| `gate.mjs` | Does the app leave out other voices without losing the doctor's words? |
+| `cut2.py`, `cutpol.mjs`, `cutconf.mjs` | When is a second reading of a sentence worth the wait? |
+| `oncscore.mjs`, `dayflag.mjs` with `onc/` | Cancer lines, stages and dates |
+| `mixfar.py`, `asideui.js`, `upd13.js` | Browser tests: another person in the room, quiet voices, update without a new model |
