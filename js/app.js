@@ -323,7 +323,7 @@ $('mic').onclick = () => toggle($('mic'));
 for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value === keep.get('mode', 'pause'); r.onchange = () => keep.set('mode', r.value); }
 
 // ---- phone check
-LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(...(Array.isArray(t) ? [el('p', t[0], { className: 'foot' }), el('p', t[1])] : [el('p', t)]), b, o); $('lines').append(li); });
+LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); const say = el('p', Array.isArray(t) ? t[1] : t); if (Array.isArray(t)) say.prepend(el('small', t[0])); li.append(say, b, o); $('lines').append(li); });
 function report() {
   const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 13', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
   if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier, ' + model}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
