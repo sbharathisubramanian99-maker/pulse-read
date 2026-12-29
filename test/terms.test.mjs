@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { around, compile, choose, read, SHORTS } from '../js/terms.js';
+import { around, compile, choose, read, SHORTS, CANCER } from '../js/terms.js';
 import { load, level, doubts } from '../js/check.js';
 load(fs.readFileSync(new URL('../model/words.txt', import.meta.url), 'utf8'));
 let bad = 0; const is = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAILED', name, '\n  got ', JSON.stringify(got), '\n  want', JSON.stringify(want)); } };
@@ -14,6 +14,9 @@ to('PCD shows no residual disease', 'PET CT shows no residual disease'); same('P
 // How strongly words are protected
 is('levels', ['ceftriaxone', 'Lyrica', 'CRS', 'the', 'lab', 'lats', 'delab'].map(level), [3, 3, 2, 2, 2, 1, 0]);
 is('operative words of every specialty are known', ['hepaticojejunostomy', 'peritonectomy', 'cytoreductive', 'urethroplasty', 'trachelectomy', 'sequestrectomy', 'ossiculoplasty', 'duraplasty', 'annuloplasty', 'fasciocutaneous', 'portoenterostomy', 'dacryocystorhinostomy', 'hemithyroidectomy', 'pancreaticoduodenectomy'].filter(w => level(w) < 2), []);
+is('no drug name is among the terms that are chosen by sound', CANCER.filter(t => !/receptor|scan|PET/.test(t) && t.split(/[ -]/).some(w => level(w) === 3)), []);
+for (const w of ['MRND', 'PIPEC', 'TACE', 'DCIS', 'FOLFIRI', 'BRCA', 'ALND', 'LVI', 'PNI', 'SBRT', 'ECOG']) is('known cancer short form ' + w, SHORTS.has(w), true);
+is('cancer words and Indian cancer brands', [['deruxtecan', 'nimotuzumab', 'paclitaxel', 'carboplatin', 'trastuzumab'].filter(w => level(w) !== 3), ['omentectomy', 'peritonectomy', 'cytoreduction', 'lymphadenectomy', 'extranodal', 'perineural', 'retroperitoneal'].filter(w => level(w) < 1)], [[], []]);
 is('Indian brand names count as drugs', ['Piptaz', 'Trenaxa', 'Oframax', 'Zofer', 'Metolar', 'Urimax', 'Huminsulin', 'Daflon'].filter(w => level(w) !== 3), []);
 for (const w of ['LUTS', 'CRS', 'HIPEC', 'MRM', 'SLNB', 'NACT', 'CTRT', 'PCNL', 'RIRS', 'TDS', 'POD']) is('known short form ' + w, SHORTS.has(w), true);
 is('short forms are not pointed out', doubts('D lap done, planned for CRS and HIPEC. Known case of LUTS. Lap chole done POD 1.').length, 0);
@@ -29,10 +32,20 @@ is('wording of the guide', ['He had last since one year', 'left BK on last year'
 is('keeps the plural', [pick('two x-rays were taken', hit('X-ray', 1, 1, 0.4)), pick('the lymph node was small', hit('lymph nodes', 1, 2, 3))], ['two X-rays were taken', 'the lymph node was small']);
 is('a value or a time after a term is fine', [pick('BSA 4.5 today', hit('PSA', 0, 0, 1)), pick('MACT 6 cycles done', hit('NACT', 0, 0, 1)), pick('TRS 2 months back', hit('CRS', 0, 0, 1))], ['PSA 4.5 today', 'NACT 6 cycles done', 'CRS 2 months back']); is('two close short forms: keeps what was heard', pick('SMB was free', hit('SMV', 0, 0, 1.7), hit('SMA', 0, 0, 2.5)), 'SMB was free');
 is('never replaces a drug', pick('Lyrica given now', hit('LAR', 0, 0, 0)), 'Lyrica given now'); is('never replaces a side', pick('left MRM done', hit('LFT', 0, 0, 0)), 'left MRM done'); is('never replaces a number', pick('10 mm port', hit('TEP', 0, 0, 0)), '10 mm port');
-is('one wrong word in a set phrase', pick('Port painted and draped', hit('parts painted and draped', 0, 3, 5)), 'parts painted and draped'); is('protects common words', pick('the lab was clean', hit('D lap', 0, 1, 2.6)), 'the lab was clean');
+is('one wrong word in a set phrase', pick('Port painted and draped', hit('parts painted and draped', 0, 3, 5)), 'parts painted and draped'); is('a phrase that is already complete is not written twice', pick('Patient tolerated the procedure well.', hit('patient tolerated the procedure well', 0, 3, 0.9), hit('patient tolerated the procedure well', 0, 4, 1.6)), 'Patient tolerated the procedure well.'); is('protects common words', pick('the lab was clean', hit('D lap', 0, 1, 2.6)), 'the lab was clean');
 // A year that cannot be right: the best possible one is taken by its sound and must be confirmed
 { const tok = ['<b>', '<s>', '</s>', '<u>', '▁', '2', '0', '7', '6', '▁dis', 'ember', '▁in'], V = tok.length, now = new Date().getFullYear(), seq = [['2'], ['0'], ['7', '2'], ['6'], ['▁dis'], ['ember']], T = seq.length * 2, lp = new Float32Array(T * V).fill(-12);
   seq.forEach(([a, b], i) => { lp[i * 2 * V + tok.indexOf(a)] = -0.2; if (b) lp[i * 2 * V + tok.indexOf(b)] = -2; lp[(i * 2 + 1) * V] = -0.01; }); const r = read(compile(tok), lp, T, V, tok, { level });
   if (now >= 2025 && now < 2070) is('2076 disember', r, { text: '2026 December', guess: [['2076', '2026']] }); }
+// Artificial sounds with the real letter pieces of the model: every piece may have others that sound nearly the same.
+{ const tok = JSON.parse(fs.readFileSync(new URL('../model/model.json', import.meta.url), 'utf8')).tokens, V = tok.length, list = compile(tok);
+  const hear = (...seq) => { const T = seq.length * 2 + 2, lp = new Float32Array(T * V).fill(-14); for (let t = 0; t < T; t++) lp[t * V] = -0.01;
+    seq.forEach(([a, more = {}], i) => { const o = (i * 2 + 1) * V; lp[o] = -6; for (const [k, v] of Object.entries({ [a]: -0.1, ...more })) { if (!tok.includes(k)) throw new Error('no piece ' + k); lp[o + tok.indexOf(k)] = v; } }); return read(list, lp, T, V, tok, { level }); };
+  const spell = w => { const o = []; for (let r = '\u2581' + w; r;) { let k = r.length; while (k > 1 && !tok.includes(r.slice(0, k))) k--; o.push([r.slice(0, k)]); r = r.slice(k); } return o; }, say = (...L) => hear(...L.flatMap(x => (typeof x === 'string' ? x.split(' ').flatMap(spell) : [x])));
+  const S = '\u2581', day = (...d) => say('Review on', [S], ...d, 'January 2026');
+  is('a clear date stays', day(['1'], ['2'], ['th']), { text: 'Review on 12th January 2026', guess: [] });
+  is('a day that does not exist is replaced by its sound', [day(['2'], ['7', { 2: -1.5 }], ['nd']), day(['3', { 2: -1 }], ['8'], ['th'])], [{ text: 'Review on 22nd January 2026', guess: [['27nd', '22nd']] }, { text: 'Review on 28th January 2026', guess: [['38th', '28th']] }]);
+  is('20th and 28th sound nearly the same: the doctor is asked', day(['2'], ['8', { 0: -4 }], ['th']), { text: 'Review on 28th January 2026', guess: [['28th', '28th']] });
+  is('cancer terms', [say('Welldifferentiated carcinoma').text, say('ER PR and HER2 negative').text, say('no liver metastasis').text, say('Ki', ['-'], ['6'], ['7'], 'is').text], ['Well differentiated carcinoma', 'ER PR and HER2 negative', 'no liver metastasis', 'Ki-67 is']); }
 is('no month out of nothing', pick('.', hit('in January', 0, 0, 3)), '.'); is('may stays a word', pick('may be done', hit('May', 0, 0, 0.1)), 'may be done');
 console.log(bad ? bad + ' FAILED' : 'all term tests pass'); process.exit(bad ? 1 : 0);

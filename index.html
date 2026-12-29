@@ -16,7 +16,7 @@ header{display:flex;align-items:center;gap:22px;margin-bottom:8px}h1{font-size:1
 textarea{flex:1;display:block;width:100%;min-height:190px;padding:0;font:inherit;font-size:19px;line-height:1.55;border:0;outline:0;background:none;color:inherit;resize:none}textarea::placeholder{color:var(--mute);opacity:1}@media(max-height:640px){#note{min-height:96px}}
 .row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}
 #start{display:flex;flex:1;flex-wrap:wrap;gap:0 20px;align-items:center}#start span{color:var(--mute)}
-#look p,#maybe p,#t-list{margin:0;display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;}#look p{max-height:100px;overflow:auto}#look button,#maybe button,#better button{text-decoration:underline;text-underline-offset:4px}#better{margin:14px 0 0}#better span{display:block}[aria-pressed]{color:var(--mute)}[aria-pressed=true]{color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
+#look p,#maybe p,#t-list{margin:0;display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;}#look p{max-height:100px;overflow:auto}#look button,#maybe button,#better button,#aside button{text-decoration:underline;text-underline-offset:4px}#better{margin:14px 0 0}#aside{margin:0}#better span{display:block}[aria-pressed]{color:var(--mute)}[aria-pressed=true]{color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 #say{min-height:58px;padding-top:4px}#status{margin:0;overflow-wrap:anywhere}#tip{margin:0;color:var(--mute);font-size:15px}
 #level{height:2px;margin-bottom:12px}#level i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .1s}progress{width:100%;height:8px;margin-bottom:12px;accent-color:var(--ink)}
 fieldset{border:0;padding:0;margin:0 0 6px;display:flex;justify-content:space-between}legend,.m input{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
@@ -38,7 +38,7 @@ input[type=text],input[type=search]{width:100%;min-height:48px;font:inherit;padd
 <textarea id="note" aria-label="Your note" placeholder="Tap Speak and talk. Hold the phone about one hand from your mouth." autocapitalize="sentences" spellcheck="false"></textarea>
 <div id="look" hidden></div>
 <div class="row"><div id="start"></div><button id="undo">Undo</button><button id="fix">Fix word</button><button id="copy">Copy</button><button id="share" hidden>Share</button></div>
-<div id="say"><p id="status" role="status">Opening…</p><p id="tip" hidden></p></div>
+<div id="say"><p id="status" role="status">Opening…</p><p id="tip" hidden></p><p id="aside" hidden><span></span> <button></button></p></div>
 <div id="level" aria-hidden="true"><i></i></div><progress id="bar" max="1" value="0" hidden aria-label="Download progress"></progress>
 <fieldset><legend>When should words appear?</legend><label class="m"><input type="radio" name="mode" id="m-pause" value="pause" checked>Type on pause</label><label class="m"><input type="radio" name="mode" id="m-stop" value="stop">Type after Stop</label></fieldset>
 <button id="get" class="big" hidden>Download (154 MB)</button><button id="mic" class="big" disabled>Speak</button>

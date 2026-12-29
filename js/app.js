@@ -7,16 +7,17 @@ import { good } from './lock.js';
 
 const $ = id => document.getElementById(id), note = $('note'), wait = ms => new Promise(r => setTimeout(r, ms)), el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, more);
 const LINES = [
-  'The patient was placed in supine position, comma, under general anaesthesia, full stop.',
-  'Parts painted and draped, full stop, new line, a ten millimetre umbilical port was inserted, full stop.',
+  'Carcinoma left breast, comma, T2 N1 M0, comma, post neoadjuvant chemotherapy, full stop.',
+  'Modified radical mastectomy with axillary dissection done, full stop, new line, two drains placed, full stop.',
   'PET CT done outside in December 2026 shows no residual disease, full stop. Sigmoid colon was healthy, full stop.',
   'Presented with LUTS, comma, D lap done, comma, planned for CRS and HIPEC, full stop.',
-  'Rectus sheath closed with one zero Vicryl, comma, skin closed with three zero Ethilon, full stop.',
+  'Total omentectomy and bilateral salpingo-oophorectomy done, comma, CC zero achieved, full stop.',
   'Injection ceftriaxone one gram IV twice daily, comma, injection pantoprazole forty milligrams IV once daily, full stop.',
-  'Mass measuring five by four centimetres in the right lobe of the liver, full stop.',
-  'Next section. (pause) Go to findings. (pause) Delete that.',
+  'Moderately differentiated squamous cell carcinoma, comma, margins free, comma, stage two B, full stop.',
+  ['Say these three commands, with a short stop after each one:', 'Next section. Go to findings. Delete that.'],
   'Tablet Pantocid forty milligrams once daily, comma, tablet Dolo six fifty thrice daily, comma, review on twelfth January 2027, full stop.',
-  'Hepaticojejunostomy done, comma, haemostasis achieved, comma, abdomen closed in layers over a drain, full stop.'];
+  'Hepaticojejunostomy done, comma, haemostasis achieved, comma, abdomen closed in layers over a drain, full stop.',
+  ['If you can, read this one while other people talk near you:', 'Six cycles of paclitaxel and carboplatin completed, comma, planned for interval cytoreduction, full stop.']];
 const NAMES = { next: 'Next section', prev: 'Previous section', undo: 'Delete that', stop: 'Stop dictation' };
 const keep = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const HOLD = 'Hold the phone about one hand from your mouth.';
@@ -48,7 +49,7 @@ async function save() {
 }
 function show(n) { cur = n; past = []; keep.set('open', n.id); set(n.text, begin(n.text), true); }
 function undo() { const p = past.pop(); if (p) set(p[0], p[1][0]); }
-const caret = () => { if (document.activeElement === note) { at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; } };
+const caret = () => { if (document.activeElement === note && !live?.stopped) { at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; } };
 document.addEventListener('selectionchange', caret); for (const e of ['select', 'keyup', 'click']) note.addEventListener(e, caret);
 note.addEventListener('input', () => { if (!burst) { snap(); burst = true; } at = [note.selectionStart, note.selectionEnd]; last = [note.value, at]; changed(); buttons(); });
 let away = 0;
@@ -71,7 +72,7 @@ function back(s) { note.value = s.text; ({ at, home, last } = s); past = [...s.p
 function put(s) { for (const [a, raw] of s.guess || []) for (const b of new Set([raw, polish(raw).trim()])) { cur.guess = [...new Set([...(cur.guess || []), b])]; if (a && a !== b) cur.heard = { ...cur.heard, [b]: a }; } place(s.text); }
 // What the app heard where it wrote this word.
 const heardAs = word => { const w = word.toLowerCase(); return Object.entries(cur.heard || {}).find(([b]) => b.toLowerCase().split(/[^a-z0-9]+/).join(' ').match(new RegExp(`(^| )${esc(w)}($| )`)))?.[1]; };
-function add(s) { if (live.mark !== here()) { live.base = state(); live.seq = [s]; } else live.seq.push(s); put(s); live.mark = here(); } // after typing or moving the cursor, earlier pieces stay as they are
+function add(s) { if (live.mark !== here()) { live.edited ||= live.seq.length > 0; live.base = state(); live.seq = [s]; } else live.seq.push(s); put(s); live.mark = here(); } // after typing or moving the cursor, earlier pieces stay as they are
 // A whole sentence was read again: write it in place of its pieces.
 function better(m) {
   const L = live.seq, i = L.findIndex(s => s.n === m.ns[0]), shown = live.line === null && live.mode === 'pause'; if (i < 0 || m.ns.some((n, k) => L[i + k]?.n !== n) || (shown && live.mark !== here())) return;
@@ -221,6 +222,7 @@ $('t-first').onclick = () => { change([...all(), ...FIRST.filter(f => !all().som
 use(keep.get('templates', FIRST), keep.get('heads', []));
 
 // ---- the speech engine
+const bySound = L => { for (const [a, b] of L || []) if (a !== b) (facts.guess ||= []).push(`${a} → ${b}`); };
 let worker = null, ready = false, asks = {};
 const on = {
   ideas: m => { // words that sound like the doubtful one
@@ -234,19 +236,23 @@ const on = {
   },
   text: m => {
     if (m.id) { asks[m.id]?.(m); delete asks[m.id]; return; }
-    facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms; facts.waits.push(m.waitMs); if (!live || m.run !== live.run) return;
-    for (const [a, b] of m.guess || []) (facts.guess ||= []).push(`${a} → ${b}`);
-    if (m.text) { live.voice = Math.max(live.voice ?? -99, m.voice); live.noise = Math.min(live.noise ?? 0, m.noise); } live.raw.push(m.text);
+    facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms; if (!m.later) facts.waits.push(m.waitMs); if (!live || m.run !== live.run) return;
+    bySound(m.guess); if (live.hint && !live.stopped) { live.hint = false; where(); }
+    if (m.text || m.later) { live.voice = Math.max(live.voice ?? -99, m.voice); live.noise = Math.min(live.noise ?? 0, m.noise); } live.raw.push(m.later ? '…' : m.text);
     if (live.line === null && live.mode === 'pause') add(m); else { live.seq.push(m); if (live.line !== null) live.out.textContent = spoken(live.seq.map(s => s.text)); }
   },
   again: m => {
-    if (!live || m.run !== live.run) return; for (const [a, b] of m.guess) (facts.guess ||= []).push(`${a} → ${b}`); const f = (facts.again ||= { n: 0, ms: 0 }); f.n++; f.ms += m.ms;
+    if (!live || m.run !== live.run) return; bySound(m.guess); const f = (facts.again ||= { n: 0, ms: 0 }); f.n++; f.ms += m.ms;
     better(m); if (live.line !== null) live.out.textContent = spoken(live.seq.map(s => s.text));
+  },
+  aside: m => { // a quiet voice was not typed
+    facts.aside = (facts.aside || 0) + 1; if (!live || m.run !== live.run) return; live.aside = m.count;
+    if (live.line === null && !live.stopped) { live.hint = true; status('Listening…', 'A quiet voice was left out. If it was you, hold the phone closer.'); }
   },
   stopped: m => {
     const s = live; if (!s || m.run !== s.run) return; if (s.line === null && s.mode === 'stop') s.seq.forEach(put); if (s.tapped) (facts.ends ||= []).push(((performance.now() - s.tapped) / 1000).toFixed(1));
     if (s.line !== null) { const a = s.seq.map(x => x.text).join(' | '), b = s.raw.join(' | '); facts.result[s.line] = JSON.stringify(a) + (a === b ? '' : `\n   first: ${JSON.stringify(b)}`); } if (s.voice !== undefined) (facts.loud ||= []).push(`${s.voice}/${s.noise}`);
-    live = null; idle(); report(); const heard = s.raw.some(Boolean);
+    live = null; idle(); report(); const heard = s.raw.some(Boolean), n = s.line === null && s.aside; if (n) { $('aside').firstChild.textContent = n > 1 ? `${n} quiet voices were left out.` : 'A quiet voice was left out.'; $('aside').lastChild.textContent = n > 1 ? 'Type them' : 'Type it'; $('aside').hidden = false; }
     status(heard ? 'Done. Please read it.' : 'I did not hear any words.', !heard || s.voice < -46 || s.voice - s.noise < 15 ? HOLD : ''); renew();
   },
   guide: m => { facts.guide = m.state; report(); },
@@ -267,6 +273,9 @@ async function clip() { // the sample recording
   const v = new DataView(await (await fetch('samples/sample.wav')).arrayBuffer()); let o = 12; while (v.getUint32(o, false) !== 0x64617461) o += 8 + v.getUint32(o + 4, true);
   return { data: Float32Array.from({ length: v.getUint32(o + 4, true) / 2 }, (_, i) => v.getInt16(o + 8 + i * 2, true) / 32768), rate: v.getUint32(24, true) };
 }
+$('aside').lastChild.onclick = async () => { // it was the doctor after all
+  if (live || !ready) return; $('aside').hidden = true; status('Typing…'); const m = await ask({ type: 'aside' }); bySound(m.guess); if (m.text) put(m); status(m.text ? 'Done. Please read it.' : 'I did not hear any words.');
+};
 const ask = c => new Promise(ok => { const id = 'c' + Math.random(); asks[id] = ok; worker.postMessage({ type: 'clip', id, ...c }); });
 // More processor threads are not always faster on a phone, because some of its cores are slow. Try both once and remember.
 async function tune() {
@@ -295,9 +304,9 @@ $('get').onclick = () => { navigator.storage?.persist?.().then(p => { facts.pers
 // ---- speaking
 let live = null, run = 0;
 function busy(b) { document.body.classList.toggle('live', b && live?.line === null); for (const x of document.querySelectorAll('#lines button,#mic,#sample,#list,#new,#start button,#fix,[name=mode]')) if (x !== live?.btn) x.disabled = b; }
-function idle() { $('mic').textContent = 'Speak'; for (const b of document.querySelectorAll('#lines button')) b.textContent = 'Read'; for (const b of document.querySelectorAll('.on')) b.classList.remove('on'); $('level').firstChild.style.transform = ''; busy(false); $('mic').disabled = !ready; }
+function idle() { note.readOnly = false; $('mic').textContent = 'Speak'; for (const b of document.querySelectorAll('#lines button')) b.textContent = 'Read'; for (const b of document.querySelectorAll('.on')) b.classList.remove('on'); $('level').firstChild.style.transform = ''; busy(false); $('mic').disabled = !ready; }
 async function speak(btn, line = null, out) {
-  if (live || !worker) return; const s = (live = { run: ++run, raw: [], seq: [], line, out, btn, mode: document.querySelector('[name=mode]:checked').value }); if (out) out.textContent = ''; note.blur();
+  if (live || !worker) return; const s = (live = { run: ++run, raw: [], seq: [], line, out, btn, mode: document.querySelector('[name=mode]:checked').value }); if (out) out.textContent = ''; $('aside').hidden = true; note.blur();
   btn.textContent = line === null ? 'Starting…' : 'Wait…'; btn.classList.add('on'); busy(true); status('Opening the microphone…');
   try {
     s.mic = await listen({ start: rate => worker?.postMessage({ type: 'start', run: s.run, rate }), sound: x => worker?.postMessage({ type: 'audio', data: x }, [x.buffer]), ended: () => { (facts.errors ||= []).push('the phone took the microphone away'); if (live === s) stop(true); } });
@@ -307,20 +316,20 @@ async function speak(btn, line = null, out) {
     if (live === s) { live = null; idle(); } const no = e.name === 'NotAllowedError'; fail('microphone', no ? 'permission was refused' : `${e.name || ''} ${e.message}`); if (no) status('The microphone is blocked.', 'Allow it for this page in your browser’s settings, then tap Speak again.');
   }
 }
-async function stop(now) { const s = live; if (!s || s.stopped) return; s.stopped = true; s.tapped = performance.now(); s.btn.disabled = true; status('Typing…'); if (!s.mic) return; if (!now) await wait(300); end(s); } // the last word is often still being said
-function end(s) { if (s.ended) return; s.ended = true; const m = s.mic; m.close(); s.lock?.release(); facts.mic = `${m.way}, ${m.kind} microphone, ${m.rate} Hz, filters: ${m.filters}`; (facts.share ||= []).push(Math.round(m.share() * 100)); worker?.postMessage({ type: 'stop' }); }
+async function stop(now) { const s = live; if (!s || s.stopped) return; s.stopped = true; note.readOnly = true; s.tapped = performance.now(); s.btn.disabled = true; status('Typing…'); if (!s.mic) return; if (!now) await wait(300); end(s); } // the last word is often still being said
+function end(s) { if (s.ended) return; s.ended = true; const m = s.mic; m.close(); s.lock?.release(); facts.mic = `${m.way}, ${m.kind} microphone, ${m.rate} Hz, filters: ${m.filters}`; (facts.share ||= []).push(Math.round(m.share() * 100)); worker?.postMessage({ type: 'stop', whole: s.line !== null || s.mode === 'stop' || (!s.edited && (!s.seq.length || s.mark === here())) }); }
 const toggle = (b, i, o) => (live?.btn === b ? stop() : speak(b, i, o));
 $('mic').onclick = () => toggle($('mic'));
 for (const r of document.querySelectorAll('[name=mode]')) { r.checked = r.value === keep.get('mode', 'pause'); r.onchange = () => keep.set('mode', r.value); }
 
 // ---- phone check
-LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(el('p', t), b, o); $('lines').append(li); });
+LINES.forEach((t, i) => { const li = el('li'), b = el('button', 'Read', { id: 'read-' + i }), o = el('output'); b.setAttribute('aria-label', 'Read line ' + (i + 1)); b.onclick = () => ready && toggle(b, i, o); li.append(...(Array.isArray(t) ? [el('p', t[0], { className: 'foot' }), el('p', t[1])] : [el('p', t)]), b, o); $('lines').append(li); });
 function report() {
-  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 12', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
+  const f = facts, r = f.ready, w = [...f.waits].sort((a, b) => a - b), L = ['Pulse Read 13', 'Phone: ' + navigator.userAgent, `Home Screen app: ${matchMedia('(display-mode: standalone)').matches || !!navigator.standalone} | cores: ${cores} | fast mode: ${isolated} | saved storage: ${f.persist ?? '-'}`];
   if (r) L.push(`Model: ${model === MODELS[0] ? 'new' : 'earlier, ' + model}, ${r.fetched ? 'downloaded' : 'from phone'} in ${(r.loadMs / 1000).toFixed(1)} s, started in ${(r.startMs / 1000).toFixed(1)} s, threads ${r.threads}, memory ${r.heapMB} MB, language guide ${f.guide || 'off'}`);
   if (keep.get('tries')) L.push('Speed test: ' + keep.get('tries')); if (f.mic) L.push('Microphone: ' + f.mic); if (f.share) L.push(`Sound received: ${f.share.join('%, ')}%`); if (f.loud) L.push('Voice/background (dB): ' + f.loud.join(', ')); if (f.guess) L.push('Decided by sound: ' + f.guess.slice(-30).join(', '));
   if (f.audio) L.push(`Speed: ${f.audio.toFixed(1)} s of speech in ${(f.ms / 1000).toFixed(1)} s (${((f.audio * 1000) / f.ms).toFixed(1)} times real time), wait after a pause ${(w[w.length >> 1] / 1000).toFixed(1)} s, longest ${(w[w.length - 1] / 1000).toFixed(1)} s`);
-  if (f.again) L.push(`Read again: ${f.again.n} sentences, ${(f.again.ms / f.again.n / 1000).toFixed(1)} s each`); if (f.ends) L.push(`Wait after Stop: ${f.ends.join(', ')} s`);
+  if (f.aside) L.push(`Quiet voices left out: ${f.aside}`); if (f.again) L.push(`Read again: ${f.again.n} sentences, ${(f.again.ms / f.again.n / 1000).toFixed(1)} s each`); if (f.ends) L.push(`Wait after Stop: ${f.ends.join(', ')} s`);
   f.result.forEach((x, i) => x && L.push(`Line ${i + 1}: ${x}`)); (f.errors || []).forEach(e => L.push('Error: ' + e)); $('facts').textContent = L.join('\n');
 }
 $('send').onclick = async () => { if (!(await copy($('facts').textContent, $('send')))) getSelection().selectAllChildren($('facts')); };

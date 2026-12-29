@@ -99,8 +99,19 @@ async function transcribe(x) {
   r.logits.dispose?.(); r.logits_len.dispose?.();
   const g = guide ? guarded(plainPath(lp, T, V), guided(guide, lp, T, V, { weight: 0.4, bonus: 1 }), tokens, level, isShort, isSure) : {};
   const mend = words => repair(words, lp, T, V, tokens, { level: w => level(w) || +mine.has(w.toLowerCase()), pool: allReal(), drugs, plain: () => (usual ||= prepare(lists.plain.filter(w => w.length > 5))) });
-  return read(terms, lp, T, V, tokens, { level, ...g, mend, seen: words => remember(words, lp, T) });
+  const out = read(terms, lp, T, V, tokens, { level, ...g, mend, seen: words => remember(words, lp, T) });
+  return { ...out, clear: surest(lp, T, V) >= 0.7 && known(out.text) };
 }
+// How sure the model was of its least sure letters.
+function surest(lp, T, V) {
+  let least = 0, now = -Infinity, was = -1;
+  for (let t = 0; t <= T; t++) {
+    let m = 0; if (t < T) for (let v = 1; v < V; v++) if (lp[t * V + v] > lp[t * V + m]) m = v;
+    if (m !== was || t === T) { if (was > 3) least = Math.min(least, now); was = m; now = -Infinity; } if (t < T) now = Math.max(now, lp[t * V + m]);
+  }
+  return Math.exp(least);
+}
+const known = text => { const t = text.replace(/\{[^{}]*\}/g, ' '); return !/[{}]/.test(t) && t.split(/[^A-Za-z']+/).every(w => !w || /^[aAI]$/.test(w) || (w.length > 1 && level(w))); }; // only real words and whole commands
 // The scores of the last few minutes are kept in a compact form, so that a doubtful word can be compared with similar words by its sound.
 let heard = [], kept = 0;
 function remember(words, lp, T) {
@@ -122,29 +133,38 @@ function ideas(word, count = 5) {
   return near.slice(0, count);
 }
 async function hear(x, from) {
-  const t = performance.now(), r = resample(x, from), y = trim(r), { text, guess } = y ? await transcribe(y) : { text: '', guess: [] }, audioS = (y?.length || 0) / RATE, ms = performance.now() - t;
+  const t = performance.now(), r = resample(x, from), y = trim(r), { text, guess, clear } = y ? await transcribe(y) : { text: '', guess: [], clear: true }, audioS = (y?.length || 0) / RATE, ms = performance.now() - t;
   if (audioS > 1) pace = pace ? pace * 0.7 + (0.3 * ms) / audioS : ms / audioS; // milliseconds for each second of speech
-  return { y, text, guess, audioS, ms, ...levels(r) };
+  return { y, text, guess, clear, audioS, ms, ...levels(r) };
 }
-function queue(x, from, id, ready) {
+// last: the dictation has ended. If the whole sentence is read again right away, its last piece is not read alone before that.
+function queue(x, from, id, ready, last) {
   const mine = run, n = id ? 0 : ++count, ended = performance.now(); waiting++;
   chain = chain.then(async () => {
-    const { y, ...h } = await (ready || hear(x, from));
-    if (n && mine === run && y) { group.push({ n, y, text: h.text }); if (ENDS.test(h.text) || group.reduce((s, p) => s + p.y.length, 0) > 10 * RATE) again(); }
+    if (last && !ready) {
+      const r = resample(x, from), y = trim(r);
+      if (y && twice([...group, { y }])) { group.push({ n, y, text: '', unread: true }); return postMessage({ type: 'text', n, run: mine, text: '', later: true, guess: [], audioS: 0, ms: 0, ...levels(r) }); }
+    }
+    const { y, clear, ...h } = await (ready || hear(x, from));
+    if (n && mine === run && y) { group.push({ n, y, text: h.text, clear }); if (ENDS.test(h.text) || group.reduce((s, p) => s + p.y.length, 0) > 10 * RATE) again(); }
     postMessage({ type: 'text', id, n, run: mine, ...h, waitMs: performance.now() - ended, heapMB: Math.round((heap?.buffer.byteLength || 0) / 1048576) });
   }).catch(e => postMessage({ type: 'error', where: 'transcribe', message: String(e?.message || e) })).then(() => waiting--);
 }
 // Words are heard far better in a whole sentence than in short pieces between pauses. So when a sentence
-// has ended, its pieces are joined and read once more, and the app corrects the note.
+// has ended, its pieces are joined and read once more, and the app corrects the note. That changes nothing when
+// the pieces are long or were all heard clearly, and it is too much for a slow phone.
 const ENDS = /\{[^{}]*(?:stop|line|paragraph|section|heading|point|question mark)\s*\}[\s.]*$/i, letters = s => s.replace(/[^a-z0-9]/gi, '').length;
 let group = [], count = 0;
+function twice(g) {
+  const all = g.reduce((s, p) => s + p.y.length, 0) / RATE, most = Math.max(0, ...g.map(p => p.y.length)) / RATE;
+  return g.length > 1 && pace <= 600 && all < 4 * g.length && !(most > 4 && most > all * 0.8) && !g.every(p => p.clear);
+}
 function again() {
-  const g = group, mine = run, all = g.reduce((s, p) => s + p.y.length, 0), most = Math.max(0, ...g.map(p => p.y.length)); group = [];
-  if (g.length < 2 || pace > 600 || (most > 4 * RATE && most > all * 0.8)) return; // nothing to gain, or this phone is too slow for it
+  const g = group, mine = run; group = []; if (!g.some(p => p.unread) && !twice(g)) return;
   waiting++;
   chain = chain.then(async () => {
-    const t = performance.now(), r = await transcribe(join(g.map(p => p.y)));
-    if (letters(r.text) >= 0.6 * letters(g.map(p => p.text).join(''))) postMessage({ type: 'again', run: mine, ns: g.map(p => p.n), ...r, audioS: all / RATE, ms: performance.now() - t });
+    const read = async part => { const t = performance.now(), y = join(part.map(p => p.y)), { clear, ...r } = await transcribe(y); return { type: 'again', run: mine, ns: part.map(p => p.n), ...r, audioS: y.length / RATE, ms: performance.now() - t }; };
+    const r = await read(g); if (letters(r.text) >= 0.6 * letters(g.map(p => p.text).join(''))) postMessage(r); else for (const p of g) if (p.unread) postMessage(await read([p]));
   }).catch(e => postMessage({ type: 'error', where: 'reading again', message: String(e?.message || e) })).then(() => waiting--);
 }
 // Quiet voices of other people are not typed. They are kept until the next dictation begins, so that the doctor can still add them.
@@ -156,7 +176,7 @@ function addAside(id) {
     postMessage({ type: 'text', id, text: all.text.join(' '), guess: all.guess });
   }).catch(e => { postMessage({ type: 'error', where: 'adding the quiet voice', message: String(e?.message || e) }); postMessage({ type: 'text', id, text: '', guess: [] }); });
 }
-const done = s => { if (s.far) { early = null; return leave(s); } queue(s, rate, undefined, early?.mark === split.mark ? early.work : null); early = null; };
+const done = (s, last) => { if (s.far) leave(s); else queue(s, rate, undefined, early?.mark === split.mark ? early.work : null, last); early = null; };
 
 self.onmessage = ({ data: m }) => {
   if (m.type === 'init') { own = m.words || []; more = m.more || []; // speech that arrives before the model is ready waits its turn
@@ -164,13 +184,13 @@ self.onmessage = ({ data: m }) => {
   }
   else if (m.type === 'start') { group = []; aside = []; count = 0; run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
   else if (m.type === 'audio' && split) {
-    split.push(m.data).forEach(done);
+    for (const s of split.push(m.data)) done(s);
     // After a third of a second of quiet, a short piece is converted at once instead of waiting for the full pause.
     if (split.on && split.quiet >= 11 && early?.mark !== split.mark && !waiting && pace && split.w.length * 0.03 * pace < 900) { const x = split.peek(); if (!x.far) { const work = chain.then(() => hear(x, rate)); work.catch(() => {}); early = { mark: split.mark, work }; } }
     if (group.length > 1 && !waiting && split.idle > 80) again(); // about three seconds of silence
     postMessage({ type: 'level', level: split.level, noisy: split.noisy });
   }
-  else if (m.type === 'stop') { const s = split?.end(); if (s) done(s); split = early = null; const r = run; chain = chain.then(() => { again(); chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }); }
+  else if (m.type === 'stop') { const s = split?.end(); if (s) done(s, m.whole); split = early = null; const r = run; chain = chain.then(() => { again(); chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }); }
   else if (m.type === 'words') { own = m.words; more = m.more; learn(); }
   else if (m.type === 'ideas') { let list = []; try { list = ideas(m.word); } catch {} postMessage({ type: 'ideas', word: m.word, list }); }
   else if (m.type === 'clip') queue(m.data, m.rate, m.id);
