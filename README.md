@@ -53,3 +53,9 @@ The sources and licences are in `NOTICE` on the `main` branch. The speech model 
 | `cut2.py`, `cutpol.mjs`, `cutconf.mjs` | When is a second reading of a sentence worth the wait? |
 | `oncscore.mjs`, `dayflag.mjs` with `onc/` | Cancer lines, stages and dates |
 | `mixfar.py`, `asideui.js`, `upd13.js` | Browser tests: another person in the room, quiet voices, update without a new model |
+| `dumpset.py <file.onnx> <folder> <target> <part> <parts>` | Raw output of a model for ready-made sound files (cancer lines, port sizes) |
+| `portgen.py`, `portscore.mjs`, `ports.json` | Port sizes, doses and volumes, in quiet and with another person talking |
+
+`evalm.py` has the sets `tutalk10`, `tetalk10` and `tetalk5`: one or two other people talking in the same room, 10 or 5 dB lower than the doctor.
+Third round on unseen speakers, wrong words before and after: quiet 9.0 and 8.8%, pauses 16.8 and 15.7%, noise 12.6 and 12.0%, others talking
+13.3 and 11.6%, others talking loudly 23.6 and 20.0%, everyday English 32.5 and 33.4%. The lines in `onc/` were partly practised in this round.
