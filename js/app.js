@@ -230,13 +230,13 @@ const on = {
   progress: m => { if (!m.cached) { $('bar').hidden = false; $('bar').value = m.done / m.total; status(`Downloading: ${Math.round(m.done / 1e6)} of ${Math.round(m.total / 1e6)} MB`, 'One time only. Keep this page open.'); } },
   starting: () => { $('bar').hidden = true; }, level: m => {
     if (!live) return; $('level').firstChild.style.transform = `scaleX(${Math.min(1, Math.sqrt(m.level) * 2.4)})`;
-    live.noisy = m.noisy ? (live.noisy || 0) + 1 : 0; if (live.noisy === 15 && !live.stopped) status('Listening…', 'It is noisy here. Hold the phone close to your mouth.');
+    live.noisy = m.noisy ? (live.noisy || 0) + 1 : 0; if (live.noisy === 24 && !live.stopped) status('Listening…', 'It is noisy here. Hold the phone close to your mouth.');
   },
   text: m => {
     if (m.id) { asks[m.id]?.(m); delete asks[m.id]; return; }
     facts.audio = (facts.audio || 0) + m.audioS; facts.ms = (facts.ms || 0) + m.ms; facts.waits.push(m.waitMs); if (!live || m.run !== live.run) return;
     for (const [a, b] of m.guess || []) (facts.guess ||= []).push(`${a} → ${b}`);
-    if (m.text) { live.voice = Math.max(live.voice ?? -99, m.voice); live.noise = Math.max(live.noise ?? -99, m.noise); } live.raw.push(m.text);
+    if (m.text) { live.voice = Math.max(live.voice ?? -99, m.voice); live.noise = Math.min(live.noise ?? 0, m.noise); } live.raw.push(m.text);
     if (live.line === null && live.mode === 'pause') add(m); else { live.seq.push(m); if (live.line !== null) live.out.textContent = spoken(live.seq.map(s => s.text)); }
   },
   again: m => {
@@ -247,7 +247,7 @@ const on = {
     const s = live; if (!s || m.run !== s.run) return; if (s.line === null && s.mode === 'stop') s.seq.forEach(put); if (s.tapped) (facts.ends ||= []).push(((performance.now() - s.tapped) / 1000).toFixed(1));
     if (s.line !== null) { const a = s.seq.map(x => x.text).join(' | '), b = s.raw.join(' | '); facts.result[s.line] = JSON.stringify(a) + (a === b ? '' : `\n   first: ${JSON.stringify(b)}`); } if (s.voice !== undefined) (facts.loud ||= []).push(`${s.voice}/${s.noise}`);
     live = null; idle(); report(); const heard = s.raw.some(Boolean);
-    status(heard ? 'Done. Please read it.' : 'I did not hear any words.', !heard || s.voice < -46 || s.voice - s.noise < 20 ? HOLD : ''); renew();
+    status(heard ? 'Done. Please read it.' : 'I did not hear any words.', !heard || s.voice < -46 || s.voice - s.noise < 15 ? HOLD : ''); renew();
   },
   guide: m => { facts.guide = m.state; report(); },
   error: m => { fail(m.where, m.message); },

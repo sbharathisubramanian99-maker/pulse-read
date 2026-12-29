@@ -64,11 +64,14 @@ export function features(x) {
 }
 
 // Splits live microphone audio at pauses. push() returns the pieces that have just ended.
+// It also learns how loud the person is who holds the phone. A piece that is far quieter comes from somebody else in the room and is marked
+// with far = true. Quiet voices before and after the doctor's own words are cut off.
+const FAR = 0.158; // 16 dB below the usual voice
 export class Splitter {
   constructor(rate, { pause = 0.7, max = 16, lead = 0.6, quick = 0.6 } = {}) {
     this.rate = rate; this.quick = quick; this.n = Math.round(rate * 0.03); this.pauseN = Math.round(pause / 0.03);
     this.maxN = Math.round(max / 0.03); this.leadN = Math.round(lead / 0.03);
-    this.rest = new Float32Array(0); this.w = []; this.lv = []; this.past = []; this.on = false; this.quiet = 0; this.loud = 0; this.level = 0; this.mark = 0; this.idle = 0;
+    this.rest = new Float32Array(0); this.w = []; this.lv = []; this.past = []; this.on = false; this.quiet = 0; this.loud = 0; this.level = 0; this.mark = 0; this.idle = 0; this.now = []; this.calm = []; this.noisy = false; this.me = []; this.own = 0; this.near = 0;
   }
   push(x) {
     const a = new Float32Array(this.rest.length + x.length); a.set(this.rest); a.set(x, this.rest.length);
@@ -81,12 +84,16 @@ export class Splitter {
     const r = Math.sqrt(e / f.length); this.level = r;
     // The background level is the quietest tenth of the last 3 seconds, so a fan or other steady noise is learned quickly.
     this.past.push(r); if (this.past.length > 100) this.past.shift();
-    const so = [...this.past].sort((x, y) => x - y); this.floor = so[Math.floor(so.length / 10)]; const top = so[Math.floor(so.length * 0.95)]; this.clear = 20 * Math.log10((top + 1e-6) / (this.floor + 1e-6)); // how far the voice stands above the background, in dB
-    const speech = r > Math.max(this.floor * (this.on ? 1.7 : 2.5), top * 0.06, 0.0015); if (speech) this.mark++;
+    const so = [...this.past].sort((x, y) => x - y); this.floor = so[Math.floor(so.length / 10)]; const top = so[Math.floor(so.length * 0.95)];
+    // Is it noisy here? The background is the quietest second of the last twenty: people often speak for some seconds without any pause.
+    if (r > 1e-5) this.now.push(r); if (this.now.length > 32) { this.calm.push(this.now.sort((x, y) => x - y)[3]); this.now = []; if (this.calm.length > 20) this.calm.shift(); }
+    this.noisy = this.on && this.calm.length > 2 && top < 5.6 * Math.min(...this.calm); // the voice is less than 15 dB louder
+    if (r > this.own * FAR) this.near++; // once the doctor speaks in this piece, only that voice keeps it going
+    const speech = r > Math.max(this.floor * (this.on ? 1.7 : 2.5), top * 0.06, 0.0015, this.on && this.near > 3 ? Math.min(this.own, top) * 0.1 : 0); if (speech) this.mark++;
     this.w.push(f); this.lv.push(r);
     if (!this.on) {
       this.idle++; this.loud = speech ? this.loud + 1 : 0;
-      if (this.loud >= 3) { this.on = true; this.quiet = 0; }
+      if (this.loud >= 3) { this.on = true; this.quiet = 0; this.near = this.lv.slice(-3).filter(v => v > this.own * FAR).length; }
       else if (this.w.length > this.leadN + 3) { this.w.shift(); this.lv.shift(); }
       return null;
     }
@@ -101,11 +108,18 @@ export class Splitter {
     return null;
   }
   cut(at, stay) {
-    const o = join(this.w.slice(0, at)); this.w = this.w.slice(at); this.lv = this.lv.slice(at);
-    this.on = stay; this.quiet = 0; this.loud = 0; this.idle = 0; return o;
+    const o = this.piece(at); this.w = this.w.slice(at); this.lv = this.lv.slice(at);
+    this.on = stay; this.quiet = 0; this.loud = 0; this.idle = 0; this.near = stay ? 4 : 0; return o;
   }
-  peek() { return join(this.w.slice(0, this.w.length - (this.quiet >> 1))); } // the piece so far, for starting work early
-  end() { const o = this.on ? join([...this.w, this.rest]) : null; this.w = []; this.lv = []; this.rest = new Float32Array(0); this.on = false; this.loud = 0; return o; }
+  // The first frames of the waiting sound as one piece, without the quiet voices around the doctor's words.
+  piece(at, learn = true) {
+    const lv = this.lv.slice(0, at), loud = [...lv].sort((a, b) => a - b)[Math.floor(lv.length * 0.9)] || 0, edge = Math.min(this.own, loud) * 0.1, first = lv.findIndex(v => v > edge), last = lv.findLastIndex(v => v > edge);
+    const far = this.own > 0 && lv.filter(v => v > this.own * FAR).length < 4, o = far || !this.own ? join(this.w.slice(0, at)) : join(this.w.slice(Math.max(0, first - 20), Math.min(at, last + 21)));
+    if (far) o.far = true; else if (learn) { this.me.push(loud); if (this.me.length > 8) this.me.shift(); if (this.me.length > 1) this.own = [...this.me].sort((a, b) => b - a)[1]; } // the second loudest of the last pieces, so that one loud bang does not count
+    return o;
+  }
+  peek() { return this.piece(this.w.length - (this.quiet >> 1), false); } // the piece so far, for starting work early
+  end() { const o = this.on ? this.piece(this.w.length) : null; this.w = []; this.lv = []; this.rest = new Float32Array(0); this.on = false; this.loud = 0; return o; }
 }
 // Removes silence from a finished 16 kHz piece, leaving 0.15 s around speech. Silence makes the model
 // invent or drop letters, most of all in short phrases. Returns null when there is no speech at all.

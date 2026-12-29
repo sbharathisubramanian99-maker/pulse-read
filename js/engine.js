@@ -1,7 +1,7 @@
 // The speech engine. Runs in its own worker so that the screen stays smooth.
 import * as ort from '../ort/ort.wasm.min.mjs';
 import { RATE, resample, features, trim, levels, join, Splitter } from './audio.js';
-import { compile, read, find, flat, TERMS, SHORT, SHORTS } from './terms.js';
+import { compile, read, find, flat, TERMS, SHORT, CANCER, SHORTS } from './terms.js';
 import { loadGuide, guided, guarded, plainPath } from './guide.js';
 import { load, level } from './check.js';
 import { prepare, closest, clearly } from './suggest.js';
@@ -109,7 +109,7 @@ function remember(words, lp, T) {
 }
 // The words that sound most like a doubtful one: the doctor's own words, drugs, medical words and op note terms. The doctor chooses, the app only suggests.
 function ideas(word, count = 5) {
-  if (!lists || !tokens) return []; pool ||= [...prepare([...TERMS, ...SHORT], 0.08), ...allReal()];
+  if (!lists || !tokens) return []; pool ||= [...prepare([...TERMS, ...SHORT, ...CANCER], 0.08), ...allReal()];
   const k = flat(word), near = closest(word, [...prepare(own, 0.16), ...pool], 40).filter(w => flat(w) !== k), V = tokens.length; if (!near.length || !k) return [];
   for (let r = heard.length - 1; r >= 0; r--) {
     const { words, q, T } = heard[r]; let i = -1, j = 0;
@@ -147,23 +147,33 @@ function again() {
     if (letters(r.text) >= 0.6 * letters(g.map(p => p.text).join(''))) postMessage({ type: 'again', run: mine, ns: g.map(p => p.n), ...r, audioS: all / RATE, ms: performance.now() - t });
   }).catch(e => postMessage({ type: 'error', where: 'reading again', message: String(e?.message || e) })).then(() => waiting--);
 }
-const done = s => { queue(s, rate, undefined, early?.mark === split.mark ? early.work : null); early = null; };
+// Quiet voices of other people are not typed. They are kept until the next dictation begins, so that the doctor can still add them.
+let aside = [];
+const leave = s => { aside.push(resample(s, rate)); while (aside.length > 1 && aside.reduce((n, x) => n + x.length, 0) > 300 * RATE) aside.shift(); postMessage({ type: 'aside', run, count: aside.length }); };
+function addAside(id) {
+  const L = aside; aside = []; chain = chain.then(async () => {
+    const all = { text: [], guess: [] }; for (const x of L) { const h = await hear(x, RATE); if (h.text) all.text.push(h.text); all.guess.push(...h.guess); }
+    postMessage({ type: 'text', id, text: all.text.join(' '), guess: all.guess });
+  }).catch(e => { postMessage({ type: 'error', where: 'adding the quiet voice', message: String(e?.message || e) }); postMessage({ type: 'text', id, text: '', guess: [] }); });
+}
+const done = s => { if (s.far) { early = null; return leave(s); } queue(s, rate, undefined, early?.mark === split.mark ? early.work : null); early = null; };
 
 self.onmessage = ({ data: m }) => {
   if (m.type === 'init') { own = m.words || []; more = m.more || []; // speech that arrives before the model is ready waits its turn
     const p = init(m); p.catch(e => postMessage({ type: 'error', where: 'init', message: String(e?.message || e) })); chain = p.catch(() => {});
   }
-  else if (m.type === 'start') { group = []; count = 0; run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
+  else if (m.type === 'start') { group = []; aside = []; count = 0; run = m.run; rate = m.rate; early = null; split = new Splitter(rate, m.split); }
   else if (m.type === 'audio' && split) {
     split.push(m.data).forEach(done);
     // After a third of a second of quiet, a short piece is converted at once instead of waiting for the full pause.
-    if (split.on && split.quiet >= 11 && early?.mark !== split.mark && !waiting && pace && split.w.length * 0.03 * pace < 900) { const x = split.peek(), work = chain.then(() => hear(x, rate)); work.catch(() => {}); early = { mark: split.mark, work }; }
+    if (split.on && split.quiet >= 11 && early?.mark !== split.mark && !waiting && pace && split.w.length * 0.03 * pace < 900) { const x = split.peek(); if (!x.far) { const work = chain.then(() => hear(x, rate)); work.catch(() => {}); early = { mark: split.mark, work }; } }
     if (group.length > 1 && !waiting && split.idle > 80) again(); // about three seconds of silence
-    postMessage({ type: 'level', level: split.level, noisy: split.on && split.past.length > 60 && split.clear < 20 });
+    postMessage({ type: 'level', level: split.level, noisy: split.noisy });
   }
   else if (m.type === 'stop') { const s = split?.end(); if (s) done(s); split = early = null; const r = run; chain = chain.then(() => { again(); chain = chain.then(() => postMessage({ type: 'stopped', run: r })); }); }
   else if (m.type === 'words') { own = m.words; more = m.more; learn(); }
   else if (m.type === 'ideas') { let list = []; try { list = ideas(m.word); } catch {} postMessage({ type: 'ideas', word: m.word, list }); }
   else if (m.type === 'clip') queue(m.data, m.rate, m.id);
+  else if (m.type === 'aside') addAside(m.id);
   else if (m.type === 'save') getAll(m.model).catch(e => postMessage({ type: 'error', where: 'saving', message: String(e?.message || e) }));
 };

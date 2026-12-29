@@ -80,10 +80,18 @@ export function append(text, item) {
 
 const UK = { vickryl: 'Vicryl' };
 const SUTURE = 'vicryl|prolene|ethilon|monocryl|mersilk|silk|pds|nylon|catgut|chromic';
+// Stage and spread of a cancer, written in one way: T3N1M0, ypT2N0, stage 2B, level 1B, CC0.
+const DIGIT = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, i: 1, ii: 2, iii: 3, iv: 4, v: 5 }, digit = w => DIGIT[w.toLowerCase()] ?? w;
+const LEVEL = '(?:one|two|three|four|five|six|seven|IV|VI{0,2}|I{2,3}|I(?= ?[AB]\\b| (?:to|and|nodes?)\\b)|[1-7])';
+export const stages = t => t
+  .replace(/\b(?:W?([Yy]) ?)?(?:([CPcp]) ?)?T ?(is|[0-4X]) ?([A-Da-d])?[ ,]*N ?([0-3X]) ?([A-Ca-c])?(?=[ ,]*M ?[01X]|[^A-Za-z0-9]|$)(?:[ ,]*M ?([01X]) ?([A-Ca-c])?(?![A-Za-z0-9]))?/g, (all, y, c, T, a = '', N, b = '', M, d = '') => `${y ? 'y' : ''}${(c || (y ? 'p' : '')).toLowerCase()}T${T}${a.toLowerCase()}N${N}${b.toLowerCase()}${M === undefined ? '' : 'M' + M + d.toLowerCase()}`)
+  .replace(/\b(stages?|FIGO|AJCC) (zero|one|two|three|four|IV|I{2,3}|I(?= ?[A-D]\b| (?:disease|cancer|carcinoma)\b|[.,]|$)|[0-4])(?: ?([A-D])(?![A-Za-z]))?(?![A-Za-z0-9])/gi, (all, w, n, A, at, s) => `${w} ${digit(n)}${!A ? '' : /[A-D]/.test(A) || /^(?:\s*$|[.,;]| (?:disease|cancer|carcinoma|tumou?r)\b)/i.test(s.slice(at + all.length)) ? A.toUpperCase() : ' ' + A}`)
+  .replace(new RegExp(`\\b[Ll]evels? ${LEVEL}(?: ?[AB])?(?![A-Za-z0-9])(?: (?:to|and|through) (?:levels? )?${LEVEL}(?: ?[AB])?(?![A-Za-z0-9]))?`, 'g'), m => m.replace(/\b(one|two|three|four|five|six|seven|IV|VI{0,2}|I{1,3})\b/g, digit).replace(/(\d) ([AB])\b/g, '$1$2'))
+  .replace(/\b(one|two|three|four)([A-C])(?![A-Za-z])/g, (_, n, a) => digit(n) + a).replace(/(?<!\d ?)\bCC[ -]([0-3])(?![\d.%]| ?(?:ml|units?|of)\b)/g, 'CC$1');
 const NUMBER = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
 // Tidies a piece of text: joined words, ages, numbers before units, British spelling, sizes and sutures.
 export function polish(t) {
-  t = t.replace(/\b(injection|tablet|syrup)(?=[a-z]{4})/gi, '$1 ').replace(/\b(\d{1,2})o(st|nd|rd|th)\b/g, '$1$2').replace(/\b(\d{1,3})[ -]?y(?:ea?|a)rs?[ -]old\b/gi, '$1 year old')
+  t = stages(t).replace(/\b(injection|tablet|syrup)(?=[a-z]{4})/gi, '$1 ').replace(/\b(\d{1,2})o(st|nd|rd|th)\b/g, '$1$2').replace(/\b(\d{1,3})[ -]?y(?:ea?|a)rs?[ -]old\b/gi, '$1 year old')
     .replace(new RegExp(`\\b(${NUMBER.join('|')})(?= (?:hours?|days?|weeks?|months?|years?|minutes?|cycles?|fractions?|units?|cm|mm|ml|litres?|liters?|mg|g|kg)\\b)`, 'gi'), w => NUMBER.indexOf(w.toLowerCase()) + 1);
   return t.replace(/[A-Za-z]+/g, w => { const u = UK[w.toLowerCase()]; return !u ? (isDrug(w) ? w : british(w, isKnown)) : w[0] === w[0].toUpperCase() ? u[0].toUpperCase() + u.slice(1) : u; })
     .replace(/(\d)\s*x\s*(?=\d)/g, '$1 × ').replace(new RegExp(`\\b([1-9])[ -]?0 (?=(?:${SUTURE})\\b)`, 'gi'), '$1-0 ');
