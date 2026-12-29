@@ -20,6 +20,7 @@ is('cancer words and Indian cancer brands', [['deruxtecan', 'nimotuzumab', 'pacl
 is('Indian brand names count as drugs', ['Piptaz', 'Trenaxa', 'Oframax', 'Zofer', 'Metolar', 'Urimax', 'Huminsulin', 'Daflon'].filter(w => level(w) !== 3), []);
 for (const w of ['LUTS', 'CRS', 'HIPEC', 'MRM', 'SLNB', 'NACT', 'CTRT', 'PCNL', 'RIRS', 'TDS', 'POD']) is('known short form ' + w, SHORTS.has(w), true);
 is('short forms are not pointed out', doubts('D lap done, planned for CRS and HIPEC. Known case of LUTS. Lap chole done POD 1.').length, 0);
+is('stages and TNM codes are not pointed out', doubts('Carcinoma cervix stage IB2. Carcinoma ovary stage IIIC1, stage IIIA to IVA disease, stage IIB, FIGO IIIC, T3N1M0, pT2N0, ypT0N0, cT4aN2bM0, pTisN0, level 2A, CC0.').map(d => d.word), []); is('but a wrong word beside them is', doubts('stage IIB carcinomma, ypT2N0 adenocarcinomaa').map(d => d.word), ['carcinomma', 'adenocarcinomaa']);
 is('impossible port size is pointed out', [doubts('A 110 mm umbilical port was inserted.').map(d => d.word), doubts('A 10 mm umbilical port and two 5 mm working ports were placed. A 40 mm stone near the port site.').map(d => d.word)], [['110 mm'], []]);
 is('unknown short form is pointed out', doubts('SSD applied').map(d => d.word), ['SSD']);
 is('a guess is pointed out until confirmed', [doubts('CRS done', [], [], ['CRS']).map(d => [d.word, d.at, d.guess]), doubts('CRS done', [], ['CRS'], ['CRS']), doubts('ACRS done', ['ACRS'], [], ['CRS'])], [[['CRS', 0, true]], [], []]);

@@ -7,6 +7,8 @@ export function load(text) {
   return { first: [...L[4], ...L[0]], rest: [...L[2], ...L[5]], drugs: [...L[4], ...L[5]], plain: [...L[1], ...L[3]] }; // for suggestions
 }
 const PORTS = new Set([2, 3, 5, 8, 10, 11, 12, 13, 15]); // sizes in mm that ports are made in; "110 mm port" was heard wrongly
+// Stages and TNM codes are not words: stage IIB, FIGO IB2, ypT2N1aM0.
+const CODE = /\b(?:stages?|FIGO|AJCC|to|and|or) (?:I{1,3}|IV)[A-D]?[1-3]?\b|\b[acpry]{0,2}T(?:is|[0-4X])[a-d]?(?:N[0-3X][a-c]?)?(?:M[01X][a-c]?)?\b/g;
 const parts = w => w.toLowerCase().replace(/['’]s$/, '').split(/['’]/).filter(Boolean);
 export const isDrug = w => !!drugs && w.toLowerCase().split(/[^a-z]+/).some(p => drugs.has(p));
 const one = p => (p.length > 5 && /ies$/.test(p) && known.has(p.slice(0, -3) + 'y')) || (p.length > 5 && /[^s]s$/.test(p) && known.has(p.slice(0, -1))); // a plural of a known word
@@ -16,8 +18,9 @@ export const level = w => !known ? 2 : isDrug(w) ? 3 : SHORTS.has(w) || parts(w)
 // Returns each word to look at once: { word, at, drug, guess }. guesses: what the app chose by sound, so the doctor should confirm it.
 export function doubts(text, mine = [], fine = [], guesses = []) {
   if (!known) return []; const own = new Set(mine.flatMap(t => t.toLowerCase().split(/[^a-z]+/))), seen = new Set(fine.map(w => w.toLowerCase())), out = [];
+  const codes = [...text.matchAll(CODE)];
   for (const m of text.matchAll(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)) {
-    const w = m[0], k = w.toLowerCase(), drug = isDrug(w); if (seen.has(k) || (!drug && (own.has(k) || isKnown(w)))) continue;
+    if (codes.some(c => m.index >= c.index && m.index < c.index + c[0].length)) continue; const w = m[0], k = w.toLowerCase(), drug = isDrug(w); if (seen.has(k) || (!drug && (own.has(k) || isKnown(w)))) continue;
     if (!drug && w.length === 1 && (/^x$/i.test(w) || /\d\s?$/.test(text.slice(Math.max(0, m.index - 2), m.index)) || /^[A-Z]$/.test(w))) continue; // units such as 1 g, and initials
     seen.add(k); out.push({ word: w, at: m.index, drug });
   }

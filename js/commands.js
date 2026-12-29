@@ -80,12 +80,20 @@ export function append(text, item) {
 
 const UK = { vickryl: 'Vicryl' };
 const SUTURE = 'vicryl|prolene|ethilon|monocryl|mersilk|silk|pds|nylon|catgut|chromic';
-// Stage and spread of a cancer, written in one way: T3N1M0, ypT2N0, stage 2B, level 1B, CC0.
+// Stage and spread of a cancer, written in one way: T3N1M0, ypT2N0, stage IIB, level 1B, CC0.
 const DIGIT = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, i: 1, ii: 2, iii: 3, iv: 4, v: 5 }, digit = w => DIGIT[w.toLowerCase()] ?? w;
 const LEVEL = '(?:one|two|three|four|five|six|seven|IV|VI{0,2}|I{2,3}|I(?= ?[AB]\\b| (?:to|and|nodes?)\\b)|[1-7])';
+// Cancer stages are written in Roman numerals (stage IIB), as the doctor asked. Other numbered stages keep their number: CKD stage 3, stage 1 of a repair, "at this stage 2 drains were placed".
+const roman = n => ['0', 'I', 'II', 'III', 'IV'][digit(n)] ?? n;
+const OTHER_STAGE = /\b(?:this|that|which|any|each|every|same|CKD|AKI|kidney disease|renal failure|hypertension|ulcer|sore|injury|ROP|retinopathy|lymph(?:o)?edema|AVN|necrosis|osteonecrosis|hypospadias|repair|labou?r|sarcoidosis|prolapse|HIV|Parkinson\S*|sleep)[,:]? $/i;
+const OTHER_USE = /^ (?:of (?:the |an? )?(?:operation|procedure|surgery|repair|labou?r|reconstruction|anaesthesia|anesthesia)|hypertension|CKD|(?:chronic )?kidney|(?:pressure|bed|decubitus|diabetic) |ulcers?|sores?|(?:hypospadias |urethral )?(?:repair|operation|procedure|surgery|reconstruction|urethroplasty|orchi\w+|labou?r)|prolapse|haemorrhoids?|hemorrhoids?|lymph(?:o)?edema|drains?|ports?|sutures?|clips?|units?|cm|mm)\b/i;
 export const stages = t => t
   .replace(/\b(?:W?([Yy]) ?)?(?:([CPcp]) ?)?T ?(is|[0-4X]) ?([A-Da-d])?[ ,]*N ?([0-3X]) ?([A-Ca-c])?(?=[ ,]*M ?[01X]|[^A-Za-z0-9]|$)(?:[ ,]*M ?([01X]) ?([A-Ca-c])?(?![A-Za-z0-9]))?/g, (all, y, c, T, a = '', N, b = '', M, d = '') => `${y ? 'y' : ''}${(c || (y ? 'p' : '')).toLowerCase()}T${T}${a.toLowerCase()}N${N}${b.toLowerCase()}${M === undefined ? '' : 'M' + M + d.toLowerCase()}`)
-  .replace(/\b(stages?|FIGO|AJCC) (zero|one|two|three|four|IV|I{2,3}|I(?= ?[A-D]\b| (?:disease|cancer|carcinoma)\b|[.,]|$)|[0-4])(?: ?([A-D])(?![A-Za-z]))?(?![A-Za-z0-9])/gi, (all, w, n, A, at, s) => `${w} ${digit(n)}${!A ? '' : /[A-D]/.test(A) || /^(?:\s*$|[.,;]| (?:disease|cancer|carcinoma|tumou?r)\b)/i.test(s.slice(at + all.length)) ? A.toUpperCase() : ' ' + A}`)
+  .replace(/\b(stages?|FIGO|AJCC) (zero|one|two|three|four|IV|I{2,3}|I(?= ?[A-D]\b| (?:disease|cancer|carcinoma)\b|[.,]|$)|[0-4])(?:([A-D][1-3])| ?([A-D])(?![A-Za-z]))?(?![A-Za-z0-9])/gi, (all, w, n, sub, A, at, s) => {
+    const after = s.slice(at + all.length), put = OTHER_STAGE.test(s.slice(0, at)) || OTHER_USE.test(after) ? digit : roman; if (sub) return `${w} ${put(n)}${sub.toUpperCase()}`;
+    return `${w} ${put(n)}${!A ? '' : /[A-D]/.test(A) || /^(?:\s*$|[.,;]| (?:disease|cancer|carcinoma|tumou?r)\b)/i.test(after) ? A.toUpperCase() : ' ' + A}`;
+  })
+  .replace(/\b([Ss]tages? (?:I{1,3}|IV)[A-D]?[1-3]?(?:,| to| and| or| through|-) ?(?:stage )?)(one|two|three|four|[1-4])([A-D][1-3]?)?(?= (?:disease|cancers?|carcinomas?|tumou?rs?|patients?)\b|[.,;]|$)/g, (_, w, n, A = '') => w + roman(n) + A)
   .replace(new RegExp(`\\b[Ll]evels? ${LEVEL}(?: ?[AB])?(?![A-Za-z0-9])(?: (?:to|and|through) (?:levels? )?${LEVEL}(?: ?[AB])?(?![A-Za-z0-9]))?`, 'g'), m => m.replace(/\b(one|two|three|four|five|six|seven|IV|VI{0,2}|I{1,3})\b/g, digit).replace(/(\d) ([AB])\b/g, '$1$2'))
   .replace(/\b(one|two|three|four)([A-C])(?![A-Za-z])/g, (_, n, a) => digit(n) + a).replace(/(?<!\d ?)\bCC[ -]([0-3])(?![\d.%]| ?(?:ml|units?|of)\b)/g, 'CC$1');
 const NUMBER = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');

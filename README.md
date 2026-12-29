@@ -15,7 +15,7 @@ version: it has not been checked on enough phones to be used for patient records
 | `index.html`, `js/app.js` | The screen: note, saved notes, word fixes, templates, the doctor's own words, phone check |
 | `js/old.js` | Tells people with an old browser what to update |
 | `js/note.js`, `js/notes.js`, `js/lock.js` | Templates, their headings and moving between them; saving on the phone; the PIN lock |
-| `js/commands.js` | Spoken punctuation, layout and voice commands; stages and TNM (T3N1M0, stage 2B) |
+| `js/commands.js` | Spoken punctuation, layout and voice commands; stages and TNM (T3N1M0, stage IIB) |
 | `js/check.js`, `model/words.txt` | Points out doubtful words and every drug name |
 | `js/guide.js`, `model/guide-1.bin` | The language guide: weighs the sounds with what is usually written in medical notes. It never changes a number, a unit, left or right, no or not, or a drug name that was heard. Where it adds one of these for unclear sounds, the place is shown under Check |
 | `js/suggest.js` | Suggests words that sound like a doubtful one. The doctor chooses. An unclear drug name is written only when no other drug name sounds as close, and is always shown under Check |
